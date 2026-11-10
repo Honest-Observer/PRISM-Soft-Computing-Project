@@ -4,7 +4,7 @@ import {
   AlertCircle, ChevronRight, MapPin, Trash2, RotateCcw,
   Activity, BedDouble, Crosshair, Sparkles
 } from 'lucide-react';
-import CitySectorMapSVG from './CitySectorMapSVG';
+import CitySectorMap from './CitySectorMap';
 
 const LANDMARKS = [
   { name: 'Connaught Inner Circle', x: 10.0, y: 10.0 },
@@ -336,24 +336,24 @@ export default function Tab1DispatchWorkbench({
             <div className="grid grid-cols-3 gap-1.5 text-[10px]">
               <button
                 onClick={onRunPhase1}
-                disabled={isExecuting || stagedCount === 0}
-                className="py-1.5 px-1 bg-white border border-purple-300 text-purple-800 rounded font-semibold hover:bg-purple-50 disabled:opacity-40 transition text-center"
+                disabled={isExecuting || stagedCalls.length === 0}
+                className="py-1.5 px-1 bg-white border border-purple-300 text-purple-800 rounded font-semibold hover:bg-purple-50 disabled:opacity-40 transition text-center shadow-xs"
                 title="Runs Mamdani FIS: computes U_base continuous urgency"
               >
                 1. Fuzzy FIS
               </button>
               <button
                 onClick={onRunPhase2}
-                disabled={isExecuting || p1Count === 0}
-                className="py-1.5 px-1 bg-white border border-emerald-300 text-emerald-800 rounded font-semibold hover:bg-emerald-50 disabled:opacity-40 transition text-center"
+                disabled={isExecuting || stagedCalls.length === 0}
+                className="py-1.5 px-1 bg-white border border-emerald-300 text-emerald-800 rounded font-semibold hover:bg-emerald-50 disabled:opacity-40 transition text-center shadow-xs"
                 title="Runs Rough Set Engine: assigns KTAS 1-5"
               >
                 2. Rough Set
               </button>
               <button
                 onClick={() => onRunPhase3()}
-                disabled={isExecuting || p2Count === 0}
-                className="py-1.5 px-1 bg-white border border-amber-300 text-amber-800 rounded font-semibold hover:bg-amber-50 disabled:opacity-40 transition text-center"
+                disabled={isExecuting || stagedCalls.length === 0}
+                className="py-1.5 px-1 bg-white border border-amber-300 text-amber-800 rounded font-semibold hover:bg-amber-50 disabled:opacity-40 transition text-center shadow-xs"
                 title="Runs Genetic Algorithm: assigns Ambulance & Hospital"
               >
                 3. GA Route
@@ -364,9 +364,9 @@ export default function Tab1DispatchWorkbench({
 
       </div>
 
-      {/* ─── CENTER PANEL (6 Cols): Interactive SVG Metropolitan Map ─── */}
+      {/* ─── CENTER PANEL (6 Cols): Interactive Real Delhi Leaflet Map ─── */}
       <div className="xl:col-span-6">
-        <CitySectorMapSVG
+        <CitySectorMap
           hospitals={hospitals}
           ambulances={ambulances}
           calls={stagedCalls}

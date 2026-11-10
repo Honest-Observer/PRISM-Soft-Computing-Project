@@ -321,8 +321,8 @@ def run_ga_dispatcher(patients: list, ambulances: list, hospitals: list,
 
         if gen_best_cost < best_overall_cost:
             best_overall_cost = gen_best_cost
-            best_overall_A = population[best_idx][0].copy()
-            best_overall_B = population[best_idx][1].copy()
+            best_overall_A = list(population[best_idx][0])
+            best_overall_B = list(population[best_idx][1])
 
         generations_history.append({
             "generation": gen + 1,
@@ -350,8 +350,8 @@ def run_ga_dispatcher(patients: list, ambulances: list, hospitals: list,
                 c_A = _ox1_crossover(p1_A, p2_A, M)
                 c_B = _uniform_crossover_b(np.array(p1_B), np.array(p2_B))
             else:
-                c_A = p1_A.copy()
-                c_B = p1_B.copy()
+                c_A = list(p1_A)
+                c_B = list(p1_B)
 
             # Mutation
             if rng.random() < mutation_rate:

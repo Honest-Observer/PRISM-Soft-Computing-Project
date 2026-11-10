@@ -486,6 +486,80 @@ export default function Tab2WhiteBoxInspector({
             </div>
           ) : (
             <>
+              {/* Selected Patient GA Dispatch & Route Breakdown Card */}
+              {p3 ? (
+                <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-xl border-2 border-blue-400 shadow-sm">
+                  <div className="flex justify-between items-center mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-blue-600 animate-pulse"></span>
+                      <span className="text-xs font-bold uppercase tracking-wider text-blue-950">
+                        Active Patient #{currentCall.call_id.slice(0, 8)} Dispatch Solution
+                      </span>
+                      <span className="text-[10px] bg-blue-200 text-blue-900 px-2 py-0.5 rounded-full font-bold">
+                        KTAS {p2?.ktas_final || p3.ktas_final} Priority
+                      </span>
+                    </div>
+                    <span className="text-xs font-semibold text-slate-600">
+                      Target Specialty: <strong className="text-blue-900">{p1?.required_specialty || currentCall?.chief_complaint_tag}</strong>
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs mt-3">
+                    <div className="bg-white p-3 rounded-lg border border-blue-200 shadow-xs">
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Assigned Ambulance</div>
+                      <div className="text-base font-extrabold text-blue-900 font-mono mt-0.5">
+                        {p3.ambulance_id}
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-1">
+                        Pickup Leg t_pickup: <strong className="text-slate-700">{p3.t_pickup} min</strong>
+                      </div>
+                    </div>
+
+                    <div className="bg-white p-3 rounded-lg border border-blue-200 shadow-xs">
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Receiving Hospital</div>
+                      <div className="text-base font-extrabold text-indigo-900 truncate mt-0.5" title={p3.hospital_name}>
+                        {p3.hospital_name}
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-1">
+                        Transit Leg t_hosp: <strong className="text-slate-700">{p3.t_hospital} min</strong>
+                      </div>
+                    </div>
+
+                    <div className="bg-white p-3 rounded-lg border border-blue-200 shadow-xs">
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Total Transit Time</div>
+                      <div className={`text-base font-extrabold font-mono mt-0.5 ${
+                        p3.t_total <= 45 ? 'text-emerald-700' : 'text-amber-600'
+                      }`}>
+                        {p3.t_total} min
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-1">
+                        Golden-Hour Cap: <strong>45 min</strong> ({p3.t_total <= 45 ? '✓ Compliant' : '⚠ Delay'})
+                      </div>
+                    </div>
+
+                    <div className="bg-white p-3 rounded-lg border border-blue-200 shadow-xs">
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Specialty Match Status</div>
+                      <div className="text-base font-extrabold font-mono mt-0.5">
+                        {p3.specialty_match ? (
+                          <span className="text-emerald-600 font-bold">✓ Matched</span>
+                        ) : (
+                          <span className="text-red-600 font-bold">⚠ Mismatched</span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-1">
+                        Objective Cost J_p: <strong className="text-slate-800">
+                          {((p2?.composite_weight || 50) / 100 * (1.5 * p3.t_pickup + p3.t_hospital)).toFixed(1)}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs">
+                  Phase 3 dispatch for selected patient #{currentCall?.call_id?.slice(0, 8)} pending GA execution.
+                </div>
+              )}
+
               {/* GA Metrics Top Bar */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <div className="bg-white p-3 rounded-lg border border-slate-200">
@@ -575,31 +649,41 @@ export default function Tab2WhiteBoxInspector({
                     Winning Chromosome Gene Allocations (Ambulance &rarr; Patient &rarr; Hospital)
                   </div>
                   <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1 text-xs">
-                    {gaResult.assignments.map((asgn, idx) => (
-                      <div
-                        key={idx}
-                        className="p-2 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between font-mono text-[11px]"
-                      >
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-slate-700">#{asgn.patient_id.slice(0, 7)}:</span>
-                          <span className="bg-blue-100 text-blue-900 px-1.5 py-0.5 rounded font-bold">
-                            {asgn.ambulance_id}
-                          </span>
-                          <ArrowRight className="w-3 h-3 text-slate-400" />
-                          <span className="bg-emerald-100 text-emerald-900 px-1.5 py-0.5 rounded font-bold">
-                            {asgn.hospital_name}
-                          </span>
+                    {gaResult.assignments.map((asgn, idx) => {
+                      const isSelected = asgn.patient_id === currentCall?.call_id;
+                      return (
+                        <div
+                          key={idx}
+                          onClick={() => onSelectCall(asgn.patient_id)}
+                          className={`p-2 rounded-lg flex items-center justify-between font-mono text-[11px] transition cursor-pointer ${
+                            isSelected
+                              ? 'bg-blue-100 border-2 border-blue-600 shadow-xs'
+                              : 'bg-slate-50 border border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className={`font-bold ${isSelected ? 'text-blue-900 underline' : 'text-slate-700'}`}>
+                              #{asgn.patient_id.slice(0, 7)}:
+                            </span>
+                            <span className="bg-blue-100 text-blue-900 px-1.5 py-0.5 rounded font-bold">
+                              {asgn.ambulance_id}
+                            </span>
+                            <ArrowRight className="w-3 h-3 text-slate-400" />
+                            <span className="bg-emerald-100 text-emerald-900 px-1.5 py-0.5 rounded font-bold">
+                              {asgn.hospital_name}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="text-slate-500">{asgn.t_total} min</span>
+                            {asgn.specialty_match ? (
+                              <span className="text-emerald-700 font-bold">&check; Spec Match</span>
+                            ) : (
+                              <span className="text-red-600 font-bold">&cross; Spec Mismatch</span>
+                            )}
+                          </div>
                         </div>
-                        <div className="flex items-center gap-3">
-                          <span className="text-slate-500">{asgn.t_total} min</span>
-                          {asgn.specialty_match ? (
-                            <span className="text-emerald-700 font-bold">&check; Spec Match</span>
-                          ) : (
-                            <span className="text-red-600 font-bold">&cross; Spec Mismatch</span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}

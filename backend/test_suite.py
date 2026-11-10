@@ -177,6 +177,69 @@ class TestAPIEndpoints(unittest.TestCase):
         total_assigned = sum(h["new_ga_assigned"] for h in res_exec["hospitals"])
         self.assertEqual(total_assigned, 8)
 
+    def test_step_by_step_and_rerun_resilience(self):
+        """Step-by-step Viva Voce execution and re-execution must not lock or fail."""
+        main.reset_board()
+        main.stage_preset(schemas.PresetScenarioRequest(scenario="highway_pileup"))
+        
+        # Step 1: Fuzzy FIS
+        r1 = main.run_phase1()
+        self.assertTrue(all(c["status"] == "PHASE1_FUZZIFIED" for c in r1["calls"]))
+        
+        # Step 2: Rough Set
+        r2 = main.run_phase2()
+        self.assertTrue(all(c["status"] == "PHASE2_TRIAGED" for c in r2["calls"]))
+        
+        # Step 3: GA Route
+        r3 = main.run_phase3(schemas.PipelineRunRequest(pop_size=30, generations=10))
+        self.assertTrue(all(c["status"] == "PHASE3_DISPATCHED" for c in r3["calls"]))
+        
+        # Re-running Step 1 on dispatched calls must safely reset downstream state
+        r_rerun = main.run_phase1()
+        self.assertTrue(all(c["status"] == "PHASE1_FUZZIFIED" for c in r_rerun["calls"]))
+        self.assertTrue(all(a["status"] == "IDLE" for a in r_rerun["ambulances"]))
+        self.assertTrue(all(h["new_ga_assigned"] == 0 for h in r_rerun["hospitals"]))
+
+    def test_call_deletion_releases_allocations(self):
+        """Deleting a dispatched call must free its assigned ambulance and hospital bed."""
+        main.reset_board()
+        main.stage_preset(schemas.PresetScenarioRequest(scenario="highway_pileup"))
+        main.execute_all(schemas.PipelineRunRequest(pop_size=30, generations=10))
+        
+        dispatched_call = main.staged_calls[0]
+        call_id = dispatched_call["call_id"]
+        amb_id = dispatched_call["phase3_result"]["ambulance_id"]
+        hosp_id = dispatched_call["phase3_result"]["hospital_id"]
+        
+        # Verify ambulance was dispatched
+        amb = next(a for a in main.current_ambulances if a["id"] == amb_id)
+        self.assertEqual(amb["status"], "DISPATCHED")
+        
+        # Delete call
+        res_del = main.remove_call(call_id)
+        self.assertEqual(len(res_del["calls"]), 7)
+        
+        # Ambulance must now be IDLE
+        amb_after = next(a for a in res_del["ambulances"] if a["id"] == amb_id)
+        self.assertEqual(amb_after["status"], "IDLE")
+
+    def test_empty_queue_safety(self):
+        """Pipeline endpoints must handle an empty queue gracefully without crashing."""
+        main.reset_board()
+        self.assertEqual(len(main.staged_calls), 0)
+        
+        r1 = main.run_phase1()
+        self.assertTrue(r1["success"])
+        
+        r2 = main.run_phase2()
+        self.assertTrue(r2["success"])
+        
+        r3 = main.run_phase3()
+        self.assertTrue(r3["success"])
+        
+        r_all = main.execute_all()
+        self.assertTrue(r_all["success"])
+
     def test_viva_benchmark_suite(self):
         benchmarks = main.viva_benchmarks()
         self.assertIn("nn_comparison", benchmarks)

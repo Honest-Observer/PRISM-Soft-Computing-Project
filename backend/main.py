@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from schemas import BystanderCallInput, PresetScenarioRequest, PipelineRunRequest
 from data_loader import load_ktas_dataset
-from city_simulation import get_initial_city_state, build_scenario_calls
+from city_simulation import get_initial_city_state, build_scenario_calls, km_to_lat_lng
 from phase1_mamdani_fis import run_mamdani_fis
 from phase2_rough_set_engine import RoughSetEngine
 from phase3_ga_dispatcher import run_ga_dispatcher
@@ -61,7 +61,7 @@ def _reset_city():
 _reset_city()
 
 
-# ─── Helper ────────────────────────────────────────────────────────────────────
+# ─── Helpers ───────────────────────────────────────────────────────────────────
 
 def _get_call(call_id: str):
     for c in staged_calls:
@@ -88,99 +88,53 @@ def _build_patient_for_ga(call: dict) -> dict:
     }
 
 
-# ─── Endpoints ────────────────────────────────────────────────────────────────
+def _recalculate_city_allocations():
+    """Recalculates ambulance dispatch statuses and hospital occupied beds from calls."""
+    dispatched_amb_ids = {}
+    for c in staged_calls:
+        p3 = c.get("phase3_result")
+        if p3 and c.get("status") == "PHASE3_DISPATCHED":
+            dispatched_amb_ids[p3["ambulance_id"]] = {
+                "patient_id": c["call_id"],
+                "hospital_id": p3["hospital_id"],
+            }
 
-@app.get("/api/system-status")
-def system_status():
-    return {
-        "dataset_source": DATASET_SOURCE,
-        "dataset_records": len(df_granules),
-        "rough_set_metrics": rs_metrics,
-        "hospitals": current_hospitals,
-        "ambulances": current_ambulances,
-        "staged_calls": staged_calls,
-        "traffic_multiplier": _traffic_multiplier,
-    }
+    for a in current_ambulances:
+        if a["id"] in dispatched_amb_ids:
+            a["status"] = "DISPATCHED"
+            a["patient_id"] = dispatched_amb_ids[a["id"]]["patient_id"]
+            a["hospital_id"] = dispatched_amb_ids[a["id"]]["hospital_id"]
+        else:
+            a["status"] = "IDLE"
+            a.pop("patient_id", None)
+            a.pop("hospital_id", None)
 
+    hosp_loads = {h["id"]: 0 for h in current_hospitals}
+    for c in staged_calls:
+        p3 = c.get("phase3_result")
+        if p3 and c.get("status") == "PHASE3_DISPATCHED":
+            hid = p3["hospital_id"]
+            if hid in hosp_loads:
+                hosp_loads[hid] += 1
 
-@app.post("/api/calls/stage")
-def stage_call(body: BystanderCallInput):
-    call_id = body.call_id or f"C-{uuid.uuid4().hex[:6].upper()}"
-    new_call = {
-        "call_id": call_id,
-        "x_km": body.x_km,
-        "y_km": body.y_km,
-        "age_years": body.age_years,
-        "breathing_score": body.breathing_score,
-        "consciousness_score": body.consciousness_score,
-        "trauma_score": body.trauma_score,
-        "chief_complaint_tag": body.chief_complaint_tag,
-        "status": "STAGED",
-        "phase1_result": None,
-        "phase2_result": None,
-        "phase3_result": None,
-    }
-    staged_calls.append(new_call)
-    return {"success": True, "call": new_call}
+    for h in current_hospitals:
+        h["new_ga_assigned"] = hosp_loads.get(h["id"], 0)
 
 
-@app.post("/api/calls/preset")
-def stage_preset(body: PresetScenarioRequest):
-    if body.scenario == "clear":
-        _reset_city()
-        return {"success": True, "staged_count": 0}
-    calls = build_scenario_calls(body.scenario)
-    if not calls:
-        raise HTTPException(400, f"Unknown scenario: {body.scenario}")
-    # Only add calls to current list (don't wipe existing)
-    staged_calls.extend(calls)
-    return {"success": True, "staged_count": len(calls), "calls": calls}
+def _compute_phase1_for_call(call: dict):
+    result = run_mamdani_fis(
+        x_resp=call["breathing_score"],
+        x_mental=call["consciousness_score"],
+        x_trauma=call["trauma_score"],
+        x_age=call["age_years"],
+        chief_tag=call["chief_complaint_tag"],
+    )
+    call["phase1_result"] = result
+    call["status"] = "PHASE1_FUZZIFIED"
+    return result
 
 
-@app.delete("/api/calls/{call_id}")
-def remove_call(call_id: str):
-    global staged_calls
-    before = len(staged_calls)
-    staged_calls = [c for c in staged_calls if c["call_id"] != call_id]
-    if len(staged_calls) == before:
-        raise HTTPException(404, "Call not found")
-    return {"success": True}
-
-
-@app.post("/api/calls/reset")
-def reset_board():
-    _reset_city()
-    global _benchmark_cache
-    _benchmark_cache = {}
-    return {"success": True}
-
-
-@app.post("/api/pipeline/run-phase1")
-def run_phase1():
-    """Execute Phase 1 (Mamdani FIS) on all STAGED calls."""
-    updated = []
-    for call in staged_calls:
-        if call["status"] == "STAGED":
-            result = run_mamdani_fis(
-                x_resp=call["breathing_score"],
-                x_mental=call["consciousness_score"],
-                x_trauma=call["trauma_score"],
-                x_age=call["age_years"],
-                chief_tag=call["chief_complaint_tag"],
-            )
-            call["phase1_result"] = result
-            call["status"] = "PHASE1_FUZZIFIED"
-            updated.append(call["call_id"])
-    return {"success": True, "updated_calls": updated,
-            "calls": staged_calls}
-
-
-@app.post("/api/pipeline/run-phase2")
-def run_phase2():
-    """Execute Phase 2 (Rough Set) on all PHASE1_FUZZIFIED calls."""
-    from data_loader import (AGE_GRANULES, MENTAL_GRANULES,
-                              TRAUMA_GRANULES, RESP_GRANULES)
-
+def _compute_phase2_for_call(call: dict):
     def _map_age(age):
         if age < 16:   return "PEDIATRIC"
         if age <= 64:  return "ADULT"
@@ -201,34 +155,208 @@ def run_phase2():
         if x <= 7.0:   return "MODERATE_INJURY"
         return "SEVERE_TRAUMA_HEMORRHAGE"
 
+    if not call.get("phase1_result"):
+        _compute_phase1_for_call(call)
+
+    u_base = call["phase1_result"]["u_base"]
+    age_g    = _map_age(call["age_years"])
+    mental_g = _map_mental(call["consciousness_score"])
+    trauma_g = _map_trauma(call["trauma_score"])
+    resp_g   = _map_resp(call["breathing_score"])
+
+    result = rough_engine.classify(age_g, mental_g, trauma_g, resp_g, u_base)
+    call["phase2_result"] = result
+    call["status"] = "PHASE2_TRIAGED"
+    return result
+
+
+# ─── Endpoints ────────────────────────────────────────────────────────────────
+
+@app.get("/")
+def root():
+    return {
+        "service": "PRISM-SC Backend Soft Computing Engine",
+        "status": "online",
+        "mode": "api_only",
+        "description": "Pre-hospital Soft Computing Emergency Dispatch System",
+        "endpoints": [
+            "/api/system-status",
+            "/api/calls/stage",
+            "/api/calls/preset",
+            "/api/calls/reset",
+            "/api/pipeline/run-phase1",
+            "/api/pipeline/run-phase2",
+            "/api/pipeline/run-phase3",
+            "/api/pipeline/execute-all",
+            "/api/benchmarks/viva-suite",
+        ],
+    }
+
+api_root = root
+
+
+@app.get("/health")
+def health():
+    return {"status": "healthy", "records_loaded": len(df_granules)}
+
+health_check = health
+
+
+@app.get("/api/system-status")
+def system_status():
+    return {
+        "dataset_source": DATASET_SOURCE,
+        "dataset_records": len(df_granules),
+        "rough_set_metrics": rs_metrics,
+        "hospitals": current_hospitals,
+        "ambulances": current_ambulances,
+        "staged_calls": staged_calls,
+        "traffic_multiplier": _traffic_multiplier,
+    }
+
+
+@app.post("/api/calls/stage")
+def stage_call(body: BystanderCallInput):
+    call_id = body.call_id or f"C-{uuid.uuid4().hex[:6].upper()}"
+    lat, lng = km_to_lat_lng(body.x_km, body.y_km)
+    new_call = {
+        "call_id": call_id,
+        "location_name": f"Delhi Sector ({body.x_km}km, {body.y_km}km)",
+        "x_km": body.x_km,
+        "y_km": body.y_km,
+        "lat": lat,
+        "lng": lng,
+        "age_years": body.age_years,
+        "breathing_score": body.breathing_score,
+        "consciousness_score": body.consciousness_score,
+        "trauma_score": body.trauma_score,
+        "chief_complaint_tag": body.chief_complaint_tag,
+        "status": "STAGED",
+        "phase1_result": None,
+        "phase2_result": None,
+        "phase3_result": None,
+    }
+    staged_calls.append(new_call)
+    return {"success": True, "call": new_call, "staged_calls": staged_calls}
+
+
+@app.post("/api/calls/preset")
+def stage_preset(body: PresetScenarioRequest):
+    if body.scenario == "clear":
+        _reset_city()
+        return {"success": True, "staged_count": 0, "calls": []}
+    calls = build_scenario_calls(body.scenario)
+    if not calls:
+        raise HTTPException(400, f"Unknown scenario: {body.scenario}")
+    staged_calls.extend(calls)
+    return {"success": True, "staged_count": len(calls), "calls": staged_calls}
+
+
+@app.delete("/api/calls/{call_id}")
+def remove_call(call_id: str):
+    global staged_calls
+    before = len(staged_calls)
+    staged_calls = [c for c in staged_calls if c["call_id"] != call_id]
+    if len(staged_calls) == before:
+        raise HTTPException(404, "Call not found")
+    _recalculate_city_allocations()
+    return {
+        "success": True,
+        "calls": staged_calls,
+        "hospitals": current_hospitals,
+        "ambulances": current_ambulances,
+    }
+
+
+@app.post("/api/calls/reset")
+def reset_board():
+    _reset_city()
+    global _benchmark_cache
+    _benchmark_cache = {}
+    return {
+        "success": True,
+        "calls": staged_calls,
+        "hospitals": current_hospitals,
+        "ambulances": current_ambulances,
+    }
+
+
+@app.post("/api/pipeline/run-phase1")
+def run_phase1():
+    """Execute Phase 1 (Mamdani FIS) on all staged calls."""
+    if not staged_calls:
+        return {"success": True, "updated_calls": [], "calls": []}
+
     updated = []
     for call in staged_calls:
-        if call["status"] == "PHASE1_FUZZIFIED":
-            u_base = call["phase1_result"]["u_base"]
-            age_g    = _map_age(call["age_years"])
-            mental_g = _map_mental(call["consciousness_score"])
-            trauma_g = _map_trauma(call["trauma_score"])
-            resp_g   = _map_resp(call["breathing_score"])
+        _compute_phase1_for_call(call)
+        call["phase2_result"] = None
+        call["phase3_result"] = None
+        updated.append(call["call_id"])
 
-            result = rough_engine.classify(age_g, mental_g, trauma_g, resp_g, u_base)
-            call["phase2_result"] = result
-            call["status"] = "PHASE2_TRIAGED"
-            updated.append(call["call_id"])
-    return {"success": True, "updated_calls": updated,
-            "calls": staged_calls}
+    _recalculate_city_allocations()
+    return {
+        "success": True,
+        "updated_calls": updated,
+        "calls": staged_calls,
+        "hospitals": current_hospitals,
+        "ambulances": current_ambulances,
+    }
+
+
+@app.post("/api/pipeline/run-phase2")
+def run_phase2():
+    """Execute Phase 2 (Rough Set) on all calls."""
+    if not staged_calls:
+        return {"success": True, "updated_calls": [], "calls": []}
+
+    updated = []
+    for call in staged_calls:
+        _compute_phase2_for_call(call)
+        call["phase3_result"] = None
+        updated.append(call["call_id"])
+
+    _recalculate_city_allocations()
+    return {
+        "success": True,
+        "updated_calls": updated,
+        "calls": staged_calls,
+        "hospitals": current_hospitals,
+        "ambulances": current_ambulances,
+    }
 
 
 @app.post("/api/pipeline/run-phase3")
 def run_phase3(body: PipelineRunRequest = PipelineRunRequest()):
-    """Execute Phase 3 (Genetic Algorithm) on all PHASE2_TRIAGED calls."""
+    """Execute Phase 3 (Genetic Algorithm) on all triaged calls."""
     global _traffic_multiplier
     _traffic_multiplier = body.traffic_multiplier
 
-    triaged = _get_triaged_patients()
-    if not triaged:
-        raise HTTPException(400, "No triaged calls available. Run Phase 1 & 2 first.")
+    if not staged_calls:
+        return {
+            "success": True,
+            "ga_result": None,
+            "hospitals": current_hospitals,
+            "ambulances": current_ambulances,
+            "calls": [],
+        }
 
+    # Ensure all calls have Phase 1 and 2 completed
+    for call in staged_calls:
+        if not call.get("phase2_result"):
+            _compute_phase2_for_call(call)
+
+    # Cleanly reset ambulances and hospital new allocations before GA
+    for a in current_ambulances:
+        a["status"] = "IDLE"
+        a.pop("patient_id", None)
+        a.pop("hospital_id", None)
+    for h in current_hospitals:
+        h["new_ga_assigned"] = 0
+
+    triaged = _get_triaged_patients()
     patients = [_build_patient_for_ga(c) for c in triaged]
+
     result = run_ga_dispatcher(
         patients=patients,
         ambulances=current_ambulances,
@@ -259,15 +387,26 @@ def run_phase3(body: PipelineRunRequest = PipelineRunRequest()):
             call["phase3_result"] = asgn
             call["status"] = "PHASE3_DISPATCHED"
 
-    return {"success": True, "ga_result": result,
-            "hospitals": current_hospitals,
-            "ambulances": current_ambulances,
-            "calls": staged_calls}
+    return {
+        "success": True,
+        "ga_result": result,
+        "hospitals": current_hospitals,
+        "ambulances": current_ambulances,
+        "calls": staged_calls,
+    }
 
 
 @app.post("/api/pipeline/execute-all")
 def execute_all(body: PipelineRunRequest = PipelineRunRequest()):
     """Convenience: runs Phase 1 → Phase 2 → Phase 3 in sequence."""
+    if not staged_calls:
+        return {
+            "success": True,
+            "ga_result": None,
+            "hospitals": current_hospitals,
+            "ambulances": current_ambulances,
+            "calls": [],
+        }
     run_phase1()
     run_phase2()
     return run_phase3(body)
@@ -283,7 +422,6 @@ def viva_benchmarks():
     nn_result = run_nn_comparison(df_granules, rough_engine)
     nurse_result = run_nurse_comparison(df_granules, rough_engine)
 
-    # GA vs Greedy: use latest Phase 3 results if available, else run on demo cohort
     triaged = _get_triaged_patients()
     if triaged:
         patients = [_build_patient_for_ga(c) for c in triaged]
@@ -301,51 +439,6 @@ def viva_benchmarks():
         "nn_comparison": nn_result,
         "nurse_comparison": nurse_result,
         "ga_vs_greedy": ga_vs_greedy,
+        "dataset_records_evaluated": len(df_granules),
     }
     return _benchmark_cache
-
-
-# ─── API Checkpoint & Health Endpoints (Pure API Mode) ─────────────────────────
-
-@app.get("/")
-@app.get("/api")
-def api_root():
-    """API health and discovery checkpoint. Pure API mode (no HTML frontend)."""
-    return {
-        "status": "online",
-        "service": "PRISM-SC Backend Soft Computing Engine",
-        "version": "1.0.0",
-        "mode": "api_only",
-        "dataset_source": DATASET_SOURCE,
-        "dataset_records": len(df_granules),
-        "docs_url": "/docs",
-        "endpoints": {
-            "system_status": "GET /api/system-status",
-            "stage_call": "POST /api/calls/stage",
-            "preset_scenario": "POST /api/calls/preset",
-            "delete_call": "DELETE /api/calls/{call_id}",
-            "reset_board": "POST /api/calls/reset",
-            "run_phase1": "POST /api/pipeline/run-phase1",
-            "run_phase2": "POST /api/pipeline/run-phase2",
-            "run_phase3": "POST /api/pipeline/run-phase3",
-            "execute_all": "POST /api/pipeline/execute-all",
-            "viva_benchmarks": "GET /api/benchmarks/viva-suite",
-        },
-    }
-
-
-@app.get("/health")
-def health_check():
-    """Lightweight uptime checkpoint."""
-    return {
-        "status": "healthy",
-        "service": "PRISM-SC API",
-        "records": len(df_granules),
-    }
-
-
-if __name__ == "__main__":
-    import uvicorn
-    port = int(os.environ.get("PORT", 8000))
-    uvicorn.run("main:app", host="0.0.0.0", port=port)
-
