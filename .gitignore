@@ -1,0 +1,24 @@
+# Node dependencies
+node_modules/
+.npm/
+
+# Build artifacts
+frontend/dist/
+dist/
+
+# Python cache & virtual env
+__pycache__/
+*.py[cod]
+*$py.class
+*.env
+.env.local
+venv/
+env/
+.venv/
+
+# System / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+

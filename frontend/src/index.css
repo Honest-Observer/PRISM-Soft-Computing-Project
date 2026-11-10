@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  background-color: #F8FAFC;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+/* KTAS color classes */
+.ktas-badge-1 { background: #FEE2E2; color: #DC2626; border: 1px solid #DC2626; }
+.ktas-badge-2 { background: #FFEDD5; color: #EA580C; border: 1px solid #EA580C; }
+.ktas-badge-3 { background: #FEF3C7; color: #D97706; border: 1px solid #D97706; }
+.ktas-badge-4 { background: #DBEAFE; color: #2563EB; border: 1px solid #2563EB; }
+.ktas-badge-5 { background: #DCFCE7; color: #16A34A; border: 1px solid #16A34A; }
+
+.staged-badge  { background: #F1F5F9; color: #64748B; border: 1px solid #CBD5E1; }
+.phase1-badge  { background: #EDE9FE; color: #7C3AED; border: 1px solid #7C3AED; }
+.phase2-badge  { background: #ECFDF5; color: #059669; border: 1px solid #059669; }
+.phase3-badge  { background: #F0FDF4; color: #15803D; border: 1px solid #15803D; }
+
+/* Smooth slider styling */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 2px;
+  background: #E2E8F0;
+  outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #1E3A8A;
+  cursor: pointer;
+  border: 2px solid white;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+}
+
+/* Pulsing staged pin animation */
+@keyframes pulse-pin {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+.pin-staged { animation: pulse-pin 1.5s ease-in-out infinite; }
+
