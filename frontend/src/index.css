@@ -2,74 +2,118 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  background-color: #F8FAFC;
-  font-family: system-ui, -apple-system, sans-serif;
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply font-sans text-sm text-ink;
+    background: linear-gradient(180deg, #E6EEFC 0px, #F2F5FB 420px) no-repeat, #F2F5FB;
+    min-height: 100vh;
+  }
+  :focus-visible {
+    outline: 2px solid #3560C8;
+    outline-offset: 2px;
+  }
+  h1, h2, h3, h4 {
+    @apply text-ink;
+  }
 }
 
-/* KTAS color classes */
-.ktas-badge-1 { background: #FEE2E2; color: #DC2626; border: 1px solid #DC2626; }
-.ktas-badge-2 { background: #FFEDD5; color: #EA580C; border: 1px solid #EA580C; }
-.ktas-badge-3 { background: #FEF3C7; color: #D97706; border: 1px solid #D97706; }
-.ktas-badge-4 { background: #DBEAFE; color: #2563EB; border: 1px solid #2563EB; }
-.ktas-badge-5 { background: #DCFCE7; color: #16A34A; border: 1px solid #16A34A; }
+@layer components {
+  /* Surfaces */
+  .panel {
+    @apply rounded-xl border border-line bg-white;
+    box-shadow: 0 1px 2px rgba(22, 32, 46, 0.04), 0 8px 20px -10px rgba(53, 96, 200, 0.16);
+  }
 
-.staged-badge  { background: #F1F5F9; color: #64748B; border: 1px solid #CBD5E1; }
-.phase1-badge  { background: #EDE9FE; color: #7C3AED; border: 1px solid #7C3AED; }
-.phase2-badge  { background: #ECFDF5; color: #059669; border: 1px solid #059669; }
-.phase3-badge  { background: #F0FDF4; color: #15803D; border: 1px solid #15803D; }
+  /* Buttons */
+  .btn {
+    @apply inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-sm {
+    @apply h-8 px-2.5 text-[13px];
+  }
+  .btn-primary {
+    @apply bg-gradient-to-r from-accent to-violet text-white shadow-sm hover:brightness-110 disabled:hover:brightness-100;
+  }
+  .btn-secondary {
+    @apply border border-line-strong bg-white text-ink hover:bg-canvas disabled:hover:bg-white;
+  }
+  .btn-quiet {
+    @apply text-muted hover:bg-canvas hover:text-ink;
+  }
 
-/* Smooth slider styling */
-input[type="range"] {
+  /* Form controls */
+  .field {
+    @apply h-9 w-full rounded-md border border-line-strong bg-white px-2.5 text-sm text-ink transition-colors hover:border-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25;
+  }
+  .field-label {
+    @apply mb-1 block text-[13px] font-medium text-ink;
+  }
+
+  /* Tags */
+  .tag {
+    @apply inline-flex items-center rounded border px-1.5 py-0.5 text-xs font-medium leading-4;
+  }
+}
+
+/* Range inputs */
+input[type='range'] {
   -webkit-appearance: none;
   appearance: none;
+  width: 100%;
   height: 4px;
   border-radius: 2px;
-  background: #E2E8F0;
-  outline: none;
+  background: #cbd1da;
+  cursor: pointer;
 }
-input[type="range"]::-webkit-slider-thumb {
+input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #1E3A8A;
-  cursor: pointer;
-  border: 2px solid white;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  background: #3560C8;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px #3560C8;
+}
+input[type='range']::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #3560C8;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px #3560C8;
 }
 
-/* Pulsing staged pin animation */
+/* Motion: only for staged pins and the map selection ring */
 @keyframes pulse-pin {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.4; }
 }
-.pin-staged { animation: pulse-pin 1.5s ease-in-out infinite; }
+.pin-staged { animation: pulse-pin 1.6s ease-in-out infinite; }
 
-/* Leaflet pulse ring animation for KTAS 1 / selected pins */
 @keyframes leaflet-pulse {
   0%   { transform: translateX(-50%) scale(0.85); opacity: 0.7; }
-  70%  { transform: translateX(-50%) scale(1.5);  opacity: 0;   }
-  100% { transform: translateX(-50%) scale(0.85); opacity: 0;   }
+  70%  { transform: translateX(-50%) scale(1.5);  opacity: 0; }
+  100% { transform: translateX(-50%) scale(0.85); opacity: 0; }
 }
 
-/*
- * Critical Leaflet fix: Tailwind preflight sets `img { max-width: 100% }`
- * which breaks Leaflet tile images. The rule below restores normal tile sizing.
- */
+@media (prefers-reduced-motion: reduce) {
+  .pin-staged { animation: none; }
+  * { scroll-behavior: auto !important; }
+}
+
+/* Leaflet: Tailwind preflight sets img max-width which breaks tiles */
 .leaflet-container img.leaflet-tile {
   max-width: none !important;
   max-height: none !important;
 }
-
-/* Prevent Leaflet container from overflowing its parent */
 .leaflet-container {
   font-family: inherit;
 }
-
-/* Smooth Leaflet pan animation */
 .leaflet-pan-anim .leaflet-map-pane {
   transition: transform 0.1s linear !important;
 }
-

@@ -1,18 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Compass, ShieldCheck, Activity, Brain, Sliders,
-  HelpCircle, RefreshCw, Car
-} from 'lucide-react';
+import { BookOpen, Car } from 'lucide-react';
+import logo from './img/logo.png';
 import {
   fetchSystemStatus, stageCall, stagePresetScenario,
   removeCall, resetBoard, runPhase1, runPhase2,
-  runPhase3, executeAllPipeline
+  runPhase3, executeAllPipeline,
 } from './api';
 
 import Tab1DispatchWorkbench from './components/Tab1DispatchWorkbench';
 import Tab2WhiteBoxInspector from './components/Tab2WhiteBoxInspector';
-import Tab3VivaBenchmarkLab from './components/Tab3VivaBenchmarkLab';
 import TheoryModal from './components/TheoryModal';
+import { Button, LoadingBlock, Notice } from './components/ui';
+
+const WORKSPACES = [
+  { id: 'tab1', label: 'Live 911 Dispatch Workbench' },
+  { id: 'tab2', label: 'Soft Computing White-Box Inspector' },
+];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('tab1'); // 'tab1' | 'tab2' | 'tab3'
@@ -24,16 +27,24 @@ export default function App() {
   const [trafficMultiplier, setTrafficMultiplier] = useState(1.0);
   const [isTheoryOpen, setIsTheoryOpen] = useState(false);
   const [theorySection, setTheorySection] = useState('overview');
+  const [notice, setNotice] = useState(null); // { message, retry? }
+
+  const reportError = (prefix, err) => setNotice({ message: `${prefix}: ${err.message}` });
 
   const loadStatus = async () => {
     try {
       const data = await fetchSystemStatus();
       setStatusData(data);
+      setNotice(null);
       if (!selectedCallId && data.staged_calls?.length > 0) {
         setSelectedCallId(data.staged_calls[0].call_id);
       }
     } catch (err) {
       console.error('Failed to load system status:', err);
+      setNotice({
+        message: 'Could not load system status. Check that the backend is running.',
+        retry: true,
+      });
     } finally {
       setLoading(false);
     }
@@ -49,7 +60,7 @@ export default function App() {
       await loadStatus();
       setSelectedCallId(res.call.call_id);
     } catch (err) {
-      alert(`Error staging call: ${err.message}`);
+      reportError('Error staging call', err);
     }
   };
 
@@ -64,7 +75,7 @@ export default function App() {
         setSelectedCallId(null);
       }
     } catch (err) {
-      alert(`Error loading preset: ${err.message}`);
+      reportError('Error loading preset', err);
     }
   };
 
@@ -76,7 +87,7 @@ export default function App() {
         setSelectedCallId(null);
       }
     } catch (err) {
-      alert(`Error deleting call: ${err.message}`);
+      reportError('Error deleting call', err);
     }
   };
 
@@ -87,7 +98,7 @@ export default function App() {
       setSelectedCallId(null);
       await loadStatus();
     } catch (err) {
-      alert(`Error resetting board: ${err.message}`);
+      reportError('Error resetting board', err);
     }
   };
 
@@ -97,7 +108,7 @@ export default function App() {
       await runPhase1();
       await loadStatus();
     } catch (err) {
-      alert(`Phase 1 Error: ${err.message}`);
+      reportError('Phase 1 Error', err);
     } finally {
       setIsExecuting(false);
     }
@@ -109,7 +120,7 @@ export default function App() {
       await runPhase2();
       await loadStatus();
     } catch (err) {
-      alert(`Phase 2 Error: ${err.message}`);
+      reportError('Phase 2 Error', err);
     } finally {
       setIsExecuting(false);
     }
@@ -126,7 +137,7 @@ export default function App() {
       setGaResult(res.ga_result);
       await loadStatus();
     } catch (err) {
-      alert(`Phase 3 Error: ${err.message}`);
+      reportError('Phase 3 Error', err);
     } finally {
       setIsExecuting(false);
     }
@@ -143,7 +154,7 @@ export default function App() {
       setGaResult(res.ga_result);
       await loadStatus();
     } catch (err) {
-      alert(`Pipeline Error: ${err.message}`);
+      reportError('Pipeline Error', err);
     } finally {
       setIsExecuting(false);
     }
@@ -160,108 +171,95 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-800 flex flex-col font-sans">
-      
-      {/* ─── TOP NAVIGATION HEADER ─── */}
-      <header className="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-40 shadow-sm">
-        <div className="max-w-[1720px] mx-auto px-5 py-3 flex flex-wrap items-center justify-between gap-4">
-          
-          {/* Logo & Identity */}
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center text-white font-black text-lg tracking-wider shadow">
-              P
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight">PRISM-SC</h1>
-                <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-400/30">
-                  Soft Computing Dispatch
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Pre-Hospital Rough-Fuzzy Inference & Spatial Metaheuristic Command System
-              </p>
-            </div>
-          </div>
+    <div className="flex min-h-screen flex-col">
+      {/* ─── Header ─── */}
+      <header className="sticky top-0 z-40 border-b border-line bg-white shadow-[0_4px_16px_-10px_rgba(53,96,200,0.35)]">
+        <div className="h-1 bg-gradient-to-r from-accent via-violet to-teal" aria-hidden="true" />
+        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 pt-3 sm:px-6">
+      <div className="flex items-center gap-4">
+        {/* Logo */}
+        <a href="#" className="flex-shrink-0">
+          <img 
+            src={logo} 
+            alt="PRISM Logo" 
+            className="h-10 w-auto object-contain"
+          />
+        </a>
 
-          {/* Dataset Status Badge & Traffic Multiplier */}
-          <div className="flex items-center gap-3 text-xs">
-            {/* Dataset Badge */}
-            <div className="px-3 py-1 rounded-md bg-slate-800 border border-slate-700 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span className="text-slate-300">
-                {statusData?.dataset_source || 'Loading Dataset...'} ({statusData?.dataset_records || 1267} Records)
-              </span>
-            </div>
+        {/* Vertical Separator */}
+        <div className="h-8 w-px bg-slate-300"></div>
 
-            {/* Traffic Multiplier */}
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-slate-800 border border-slate-700">
-              <Car className="w-3.5 h-3.5 text-slate-400" />
-              <span className="text-slate-400 text-[11px]">Traffic:</span>
+        {/* 2-Line Subtitle */}
+        <div className="text-xs font-medium text-slate-600 leading-tight">
+          <div>Pre-Hospital Rough-Fuzzy Inference</div>
+          <div>&amp; Spatial Metaheuristic Command System</div>
+        </div>
+      </div>
+    
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+
+            <label className="flex items-center gap-2 text-[13px] text-muted">
+              <Car className="h-4 w-4" aria-hidden="true" />
+              <span>Traffic</span>
               <select
                 value={trafficMultiplier}
                 onChange={(e) => setTrafficMultiplier(parseFloat(e.target.value))}
-                className="bg-transparent text-white font-medium focus:outline-none cursor-pointer"
+                className="field h-8 w-auto py-0 pr-7 text-[13px]"
               >
-                <option value="1.0" className="bg-slate-900">Normal Flow (1.0x)</option>
-                <option value="1.6" className="bg-slate-900">Evening Rush (1.6x)</option>
-                <option value="2.4" className="bg-slate-900">Monsoon Gridlock (2.4x)</option>
+                <option value="1">Normal flow (1.0x)</option>
+                <option value="1.6">Evening rush (1.6x)</option>
+                <option value="2.4">Monsoon gridlock (2.4x)</option>
               </select>
-            </div>
+            </label>
 
-            {/* Theory Modal Trigger */}
-            <button
-              onClick={() => handleOpenTheory('overview')}
-              className="px-3 py-1 rounded-md bg-blue-600 hover:bg-blue-500 text-white font-semibold flex items-center gap-1.5 transition shadow"
-            >
-              <HelpCircle className="w-3.5 h-3.5" /> Formula & Theory
-            </button>
+            <Button size="sm" icon={BookOpen} onClick={() => handleOpenTheory('overview')}>
+              Formulas &amp; theory
+            </Button>
           </div>
-
         </div>
 
-        {/* 3 Top Workspace Tabs */}
-        <div className="max-w-[1720px] mx-auto px-5 flex gap-1 border-t border-slate-800/80 text-xs font-semibold">
-          <button
-            onClick={() => setActiveTab('tab1')}
-            className={`py-2.5 px-4 border-b-2 transition-all flex items-center gap-2 ${
-              activeTab === 'tab1'
-                ? 'border-blue-400 text-white bg-slate-800/60'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Compass className="w-4 h-4" /> Tab 1: Live 911 Dispatch Workbench
-          </button>
-          <button
-            onClick={() => setActiveTab('tab2')}
-            className={`py-2.5 px-4 border-b-2 transition-all flex items-center gap-2 ${
-              activeTab === 'tab2'
-                ? 'border-blue-400 text-white bg-slate-800/60'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Sliders className="w-4 h-4" /> Tab 2: Soft Computing White-Box Inspector
-          </button>
-          <button
-            onClick={() => setActiveTab('tab3')}
-            className={`py-2.5 px-4 border-b-2 transition-all flex items-center gap-2 ${
-              activeTab === 'tab3'
-                ? 'border-blue-400 text-white bg-slate-800/60'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Brain className="w-4 h-4" /> Tab 3: Viva Defense & Benchmark Lab
-          </button>
-        </div>
+        <nav
+          className="mx-auto mt-2 flex max-w-[1680px] gap-1 overflow-x-auto px-4 sm:px-6"
+          role="tablist"
+          aria-label="Workspaces"
+        >
+          {WORKSPACES.map((ws) => {
+            const active = activeTab === ws.id;
+            return (
+              <button
+                key={ws.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(ws.id)}
+                className={`-mb-px whitespace-nowrap rounded-t-lg border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+                  active
+                    ? 'border-accent bg-accent-soft text-accent'
+                    : 'border-transparent text-muted hover:bg-canvas hover:text-ink'
+                }`}
+              >
+                {ws.label}
+              </button>
+            );
+          })}
+        </nav>
       </header>
 
-      {/* ─── MAIN CONTENT ─── */}
-      <main className="flex-1 max-w-[1720px] w-full mx-auto p-5">
+      {/* ─── Content ─── */}
+      <main className="mx-auto w-full max-w-[1680px] flex-1 space-y-4 px-4 py-5 sm:px-6">
+        {notice && (
+          <Notice
+            tone="crit"
+            onDismiss={() => setNotice(null)}
+            action={notice.retry ? { label: 'Retry', onClick: loadStatus } : undefined}
+          >
+            {notice.message}
+          </Notice>
+        )}
+
         {loading ? (
-          <div className="flex items-center justify-center py-24 text-slate-500 text-sm">
-            <RefreshCw className="w-6 h-6 animate-spin mr-3 text-blue-600" />
-            Initializing Soft Computing Kernel...
-          </div>
+          <LoadingBlock>Connecting to the dispatch service…</LoadingBlock>
         ) : (
           <>
             {activeTab === 'tab1' && (
@@ -289,24 +287,18 @@ export default function App() {
                 onOpenTheory={handleOpenTheory}
                 onRerunGA={handleRunPhase3}
                 gaResult={gaResult}
+                isExecuting={isExecuting}
               />
-            )}
-
-            {activeTab === 'tab3' && (
-              <Tab3VivaBenchmarkLab onOpenTheory={handleOpenTheory} />
             )}
           </>
         )}
       </main>
 
-      {/* ─── ON-DEMAND THEORY MODAL ─── */}
       <TheoryModal
         isOpen={isTheoryOpen}
         onClose={() => setIsTheoryOpen(false)}
         initialSection={theorySection}
       />
-
     </div>
   );
 }
-

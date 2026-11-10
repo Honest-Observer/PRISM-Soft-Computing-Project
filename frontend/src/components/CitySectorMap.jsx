@@ -1,19 +1,17 @@
 /**
  * CitySectorMap.jsx
- * Real interactive map of Delhi (National Capital Territory) using Leaflet + OpenStreetMap.
- * - 100% FREE tiles: OpenStreetMap (no API key whatsoever)
- * - Smooth scroll: scroll-to-zoom only on ctrl+scroll, pan on regular scroll
- * - Fixed height: map is fully contained, never bleeds out of screen
- * - Road pathways via arterial corridor geometry (OSRM if online, smooth fallback if not)
+ * Interactive map of Delhi (NCT) using Leaflet + OpenStreetMap tiles (no API key).
+ * - Ctrl + scroll zooms; plain scroll scrolls the page.
+ * - Route geometry: arterial approximation first, upgraded via OSRM when reachable.
+ * - Street map is the only map view.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import CitySectorMapSVG from './CitySectorMapSVG';
-import { Navigation, MapPin } from 'lucide-react';
+import { MapPin } from 'lucide-react';
+import { KTAS, UNTRIAGED_HEX, ROUTE_AMBULANCE_HEX, ROUTE_FALLBACK_HEX } from '../constants';
 
-// ─── Coordinate System ────────────────────────────────────────────────────────
-// 20km × 20km NCT Delhi bounding box
+// ─── Coordinate system: 20 km × 20 km NCT Delhi bounding box ────────────────
 const LAT_MIN = 28.5100;
 const LAT_MAX = 28.6700;
 const LNG_MIN = 77.1300;
@@ -31,27 +29,15 @@ export function latLngToKm(lat, lng) {
   return { x_km, y_km };
 }
 
-// ─── KTAS Colors ──────────────────────────────────────────────────────────────
-const KTAS_COLORS = {
-  1: '#DC2626',
-  2: '#EA580C',
-  3: '#D97706',
-  4: '#2563EB',
-  5: '#16A34A',
-};
+const ktasHex = (ktas, fallback) => KTAS[ktas]?.hex || fallback;
 
-// ─── Route cache ──────────────────────────────────────────────────────────────
+// ─── Route cache ────────────────────────────────────────────────────────────
 const routeCache = new Map();
 
-/**
- * Generates a curved arterial-road approximation between two [lat, lng] points.
- * Uses three waypoints that bend toward the nearest major Delhi corridor.
- * This renders immediately at zero latency; OSRM upgrade fires async if online.
- */
+/** Curved arterial-road approximation between two [lat, lng] points (renders instantly). */
 function arterialPath(a, b) {
   const [lat1, lng1] = a;
   const [lat2, lng2] = b;
-  // Mid-point pulled toward the nearest Ring Road node (~28.585, 77.219)
   const mx = (lat1 + lat2) / 2;
   const my = (lng1 + lng2) / 2;
   const bendLat = mx + (mx > 28.585 ? 0.0045 : -0.0045);
@@ -65,7 +51,7 @@ function arterialPath(a, b) {
   ];
 }
 
-/** Async OSRM upgrade: replaces straight-line with real driving geometry if the public API is reachable. */
+/** Async OSRM upgrade: swaps in real driving geometry if the public API is reachable. */
 function upgradeRouteWithOSRM(line, fromLatLng, toLatLng, cacheKey) {
   if (routeCache.has(cacheKey)) {
     line.setLatLngs(routeCache.get(cacheKey));
@@ -85,10 +71,22 @@ function upgradeRouteWithOSRM(line, fromLatLng, toLatLng, cacheKey) {
         line.setLatLngs(pts);
       }
     })
-    .catch(() => {/* offline or rate-limited — keep arterial approximation */});
+    .catch(() => {/* offline or rate-limited: keep the arterial approximation */});
 }
 
-// ─── Map Component ────────────────────────────────────────────────────────────
+// ─── Popup fragments ────────────────────────────────────────────────────────
+const POPUP = 'font-size:12px;line-height:1.55;color:#16202E';
+const POPUP_MUTED = 'color:#566174';
+const POPUP_RULE = 'margin:5px 0;border:none;border-top:1px solid #E2E5EA';
+
+const LEGEND = [
+  ...[1, 2, 3, 4, 5].map((k) => ({ color: KTAS[k].hex, label: `KTAS ${k}` })),
+  { color: UNTRIAGED_HEX, label: 'Untriaged' },
+  { color: ROUTE_AMBULANCE_HEX, label: 'Hospital', square: true },
+  { color: '#16202E', label: 'Ambulance' },
+];
+
+// ─── Map component ──────────────────────────────────────────────────────────
 export default function CitySectorMap({
   hospitals = [],
   ambulances = [],
@@ -98,79 +96,77 @@ export default function CitySectorMap({
   onMapClickCoordinates = null,
   isPinPlacing = false,
 }) {
-  const mapDivRef = useRef(null);        // The raw <div> Leaflet mounts into
-  const mapRef    = useRef(null);        // The L.Map instance
-  const layerRef  = useRef(null);        // L.LayerGroup for all markers/lines
-  const [mode, setMode] = useState('leaflet');   // 'leaflet' | 'svg'
-  const [legend, setLegend] = useState(true);
+  const mapDivRef = useRef(null);   // the <div> Leaflet mounts into
+  const mapRef = useRef(null);      // the L.Map instance
+  const layerRef = useRef(null);    // L.LayerGroup for markers and routes
 
-  // ── 1. Mount Leaflet exactly once ────────────────────────────────────────
+  // ── 1. Create the street map once and clean it up on unmount ──────────────
   useEffect(() => {
-    if (mode !== 'leaflet') return;
-    if (mapRef.current) return;          // already initialised
-    if (!mapDivRef.current) return;
+    if (!mapDivRef.current) return undefined;
 
-    const map = L.map(mapDivRef.current, {
-      center: [28.597, 28.597 < 28.6 ? 77.219 : 77.219],   // Central Delhi
+    const container = mapDivRef.current;
+    const map = L.map(container, {
+      center: [28.590, 77.219],
       zoom: 12,
       minZoom: 10,
       maxZoom: 18,
-      // Scroll-to-zoom only when user holds Ctrl (prevents accidental zoom while scrolling page)
-      scrollWheelZoom: false,
-      // Smooth inertia panning
+      scrollWheelZoom: false, // enabled only while Ctrl is held
       inertia: true,
       inertiaDeceleration: 2500,
       inertiaMaxSpeed: 1200,
-      // Keep controls out of the way
       zoomControl: false,
       attributionControl: true,
     });
 
-    // Fix center — was duplicated above
-    map.setView([28.590, 77.219], 12);
-
-    // Add zoom control in top-right so it doesn't overlap the legend
     L.control.zoom({ position: 'topright' }).addTo(map);
 
-    // ── Tiles: OpenStreetMap — completely FREE, zero API key needed ──
-    // We use the standard OSM tile server. For better performance we
-    // also offer the CartoDB Positron fallback (also 100% free, no key).
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map);
 
-    // Delhi operational boundary rectangle
+    // Operational boundary
     L.rectangle([[LAT_MIN, LNG_MIN], [LAT_MAX, LNG_MAX]], {
-      color: '#3B82F6',
+      color: ROUTE_AMBULANCE_HEX,
       weight: 1.5,
       dashArray: '6 5',
       fill: false,
-      opacity: 0.55,
+      opacity: 0.6,
     }).addTo(map);
 
-    // Ctrl+scroll = zoom; plain scroll = page scroll (normal browser behavior)
-    mapDivRef.current.addEventListener('wheel', (e) => {
+    // Ctrl + scroll zooms; plain scroll keeps scrolling the page
+    const onWheel = (e) => {
       if (e.ctrlKey) {
         e.preventDefault();
         map.scrollWheelZoom.enable();
       } else {
         map.scrollWheelZoom.disable();
       }
-    }, { passive: false });
+    };
+    container.addEventListener('wheel', onWheel, { passive: false });
 
-    const layerGroup = L.layerGroup().addTo(map);
-    layerRef.current  = layerGroup;
-    mapRef.current    = map;
+    layerRef.current = L.layerGroup().addTo(map);
+    mapRef.current = map;
 
-    // Invalidate size after mount so tiles fill the container properly
-    setTimeout(() => map.invalidateSize(), 100);
-  }, [mode]);
+    // Keep tiles filling the container when the layout changes
+    const observer = new ResizeObserver(() => map.invalidateSize());
+    observer.observe(container);
+    const timer = setTimeout(() => map.invalidateSize(), 100);
 
-  // ── 2. Click handler (pin placement) ─────────────────────────────────────
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+      container.removeEventListener('wheel', onWheel);
+      map.remove();
+      mapRef.current = null;
+      layerRef.current = null;
+    };
+  }, []);
+
+  // ── 2. Click handler (pin placement) ──────────────────────────────────────
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || mode !== 'leaflet') return;
+    if (!map) return undefined;
 
     const handleClick = (e) => {
       if (!onMapClickCoordinates || !isPinPlacing) return;
@@ -181,54 +177,52 @@ export default function CitySectorMap({
 
     map.on('click', handleClick);
     return () => map.off('click', handleClick);
-  }, [onMapClickCoordinates, isPinPlacing, mode]);
+  }, [onMapClickCoordinates, isPinPlacing]);
 
-  // ── 3. Render all markers / routes whenever data changes ─────────────────
+  // ── 3. Draw routes and markers whenever data changes ──────────────────────
   useEffect(() => {
-    const map   = mapRef.current;
+    const map = mapRef.current;
     const layer = layerRef.current;
-    if (!map || !layer || mode !== 'leaflet') return;
+    if (!map || !layer) return;
 
     layer.clearLayers();
 
-    // ── A. Route polylines (after GA dispatch) ───────────────────────────
+    // A. Route polylines (after GA dispatch)
     calls.forEach((call) => {
       const p3 = call.phase3_result;
       if (!p3) return;
 
-      const patLL  = call.lat  ? [call.lat, call.lng]   : kmToLatLng(call.x_km, call.y_km);
+      const patLL = call.lat ? [call.lat, call.lng] : kmToLatLng(call.x_km, call.y_km);
       const ambObj = ambulances.find((a) => a.id === p3.ambulance_id);
       const hospObj = hospitals.find((h) => h.id === p3.hospital_id);
-      const isSel  = call.call_id === selectedCallId;
-      const kColor = KTAS_COLORS[p3.ktas_final] || '#EA580C';
+      const isSel = call.call_id === selectedCallId;
+      const kColor = ktasHex(p3.ktas_final, ROUTE_FALLBACK_HEX);
 
-      // Leg 1: Ambulance → Patient  (dashed blue)
+      // Leg 1: ambulance → patient (dashed)
       if (ambObj) {
         const ambLL = ambObj.lat ? [ambObj.lat, ambObj.lng] : kmToLatLng(ambObj.x_km, ambObj.y_km);
-        const pts   = arterialPath(ambLL, patLL);
-        const line  = L.polyline(pts, {
-          color: '#2563EB',
+        const line = L.polyline(arterialPath(ambLL, patLL), {
+          color: ROUTE_AMBULANCE_HEX,
           weight: isSel ? 4 : 2.5,
           dashArray: '7 6',
           opacity: isSel ? 0.95 : 0.65,
         }).addTo(layer);
         line.bindPopup(
-          `<div style="font-size:11px;line-height:1.5">
-            <b style="color:#1D4ED8">Leg 1 — Ambulance Dispatch</b><br>
-            <b>${ambObj.id}</b> → Patient <b>#${call.call_id.slice(0, 8)}</b><br>
+          `<div style="${POPUP}">
+            <b>Ambulance dispatch</b><br>
+            <b>${ambObj.id}</b> → patient <b>#${call.call_id.slice(0, 8)}</b><br>
             Pickup time: <b>${p3.t_pickup} min</b>
           </div>`
         );
         upgradeRouteWithOSRM(line, ambLL, patLL, `a-${ambObj.id}-${call.call_id}`);
       }
 
-      // Leg 2: Patient → Hospital  (solid KTAS-colored)
+      // Leg 2: patient → hospital (solid, KTAS colour)
       if (hospObj) {
         const hospLL = hospObj.lat ? [hospObj.lat, hospObj.lng] : kmToLatLng(hospObj.x_km, hospObj.y_km);
-        const pts    = arterialPath(patLL, hospLL);
-        // Selection glow
+        const pts = arterialPath(patLL, hospLL);
         if (isSel) {
-          L.polyline(pts, { color: kColor, weight: 11, opacity: 0.28 }).addTo(layer);
+          L.polyline(pts, { color: kColor, weight: 11, opacity: 0.22 }).addTo(layer);
         }
         const line = L.polyline(pts, {
           color: kColor,
@@ -236,125 +230,109 @@ export default function CitySectorMap({
           opacity: isSel ? 1 : 0.85,
         }).addTo(layer);
         line.bindPopup(
-          `<div style="font-size:11px;line-height:1.5">
-            <b style="color:${kColor}">Leg 2 — Hospital Transit</b><br>
+          `<div style="${POPUP}">
+            <b style="color:${kColor}">Hospital transit</b><br>
             Patient <b>#${call.call_id.slice(0, 8)}</b> → <b>${hospObj.name}</b><br>
-            Transit: <b>${p3.t_hospital} min</b> | Total: <b>${p3.t_total} min</b><br>
-            Specialty: <b>${p3.specialty_match ? '✓ Matched' : '⚠ Mismatch'}</b>
+            Transit: <b>${p3.t_hospital} min</b> · Total: <b>${p3.t_total} min</b><br>
+            Specialty: <b>${p3.specialty_match ? 'Matched' : 'Mismatch'}</b>
           </div>`
         );
         upgradeRouteWithOSRM(line, patLL, hospLL, `h-${call.call_id}-${hospObj.id}`);
       }
     });
 
-    // ── B. Hospital markers ───────────────────────────────────────────────
+    // B. Hospital markers
     hospitals.forEach((h) => {
-      const ll      = h.lat ? [h.lat, h.lng] : kmToLatLng(h.x_km, h.y_km);
+      const ll = h.lat ? [h.lat, h.lng] : kmToLatLng(h.x_km, h.y_km);
       const netBeds = Math.max(0, (h.open_beds ?? h.total_beds - h.occupied_baseline) - (h.new_ga_assigned || 0));
-      const bedColor = netBeds === 0 ? '#DC2626' : '#1E3A8A';
+      const bedColor = netBeds === 0 ? '#B3261E' : '#16202E';
 
       const icon = L.divIcon({
         className: '',
-        iconSize: [42, 58],
-        iconAnchor: [21, 50],
+        iconSize: [60, 58],
+        iconAnchor: [30, 46],
         html: `
-          <div style="text-align:center;position:relative;width:42px">
-            <div style="
-              background:#1E3A8A;border:2px solid #fff;border-radius:9px;
-              width:38px;height:38px;display:flex;align-items:center;justify-content:center;
-              box-shadow:0 3px 10px rgba(0,0,0,0.35);margin:0 auto">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="white">
+          <div style="text-align:center;width:60px">
+            <div style="background:${ROUTE_AMBULANCE_HEX};border:2px solid #fff;border-radius:6px;
+              width:32px;height:32px;display:flex;align-items:center;justify-content:center;
+              box-shadow:0 1px 4px rgba(0,0,0,0.3);margin:0 auto">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="white" aria-hidden="true">
                 <path d="M19 10.5h-5.5V5h-3v5.5H5v3h5.5V19h3v-5.5H19v-3z"/>
               </svg>
             </div>
-            <div style="
-              margin-top:3px;white-space:nowrap;background:#fff;border:1px solid #CBD5E1;
-              border-radius:999px;padding:1px 7px;font-size:9px;font-weight:800;
-              color:${bedColor};box-shadow:0 1px 4px rgba(0,0,0,0.15);display:inline-block">
-              ${netBeds}/${h.total_beds} beds
-            </div>
+            <div style="margin-top:3px;white-space:nowrap;background:#fff;border:1px solid #CBD1DA;
+              border-radius:4px;padding:0 5px;font-size:11px;font-weight:600;line-height:16px;
+              color:${bedColor};display:inline-block">${netBeds}/${h.total_beds}</div>
           </div>`,
       });
 
       L.marker(ll, { icon })
-        .bindTooltip(h.name, { permanent: false, direction: 'top', offset: [0, -50] })
+        .bindTooltip(h.name, { permanent: false, direction: 'top', offset: [0, -40] })
         .bindPopup(`
-          <div style="font-size:11px;line-height:1.5;min-width:180px">
-            <b style="color:#1E3A8A;font-size:13px">${h.name}</b><br>
-            <span style="color:#64748B">${h.landmark || 'Delhi'}</span><hr style="margin:4px 0;border:none;border-top:1px solid #E2E8F0">
+          <div style="${POPUP};min-width:190px">
+            <b style="font-size:13px">${h.name}</b><br>
+            <span style="${POPUP_MUTED}">${h.landmark || 'Delhi'}</span>
+            <hr style="${POPUP_RULE}">
             Beds available: <b>${netBeds}/${h.total_beds}</b>${h.new_ga_assigned ? ` (${h.new_ga_assigned} GA-assigned)` : ''}<br>
             Specialties: <b>${h.specialties?.join(', ')}</b>
           </div>`)
         .addTo(layer);
     });
 
-    // ── C. Ambulance markers ──────────────────────────────────────────────
+    // C. Ambulance markers
     ambulances.forEach((a) => {
-      const ll   = a.lat ? [a.lat, a.lng] : kmToLatLng(a.x_km, a.y_km);
+      const ll = a.lat ? [a.lat, a.lng] : kmToLatLng(a.x_km, a.y_km);
       const disp = a.status === 'DISPATCHED';
 
       const icon = L.divIcon({
         className: '',
-        iconSize: [30, 30],
-        iconAnchor: [15, 15],
+        iconSize: [36, 30],
+        iconAnchor: [18, 12],
         html: `
           <div style="text-align:center">
-            <div style="
-              background:${disp ? '#1D4ED8' : '#475569'};
-              border:2px solid #fff;border-radius:50%;
-              width:${disp ? 18 : 14}px;height:${disp ? 18 : 14}px;
-              box-shadow:0 2px 6px rgba(0,0,0,0.3);
-              margin:0 auto;display:flex;align-items:center;justify-content:center">
-              <div style="width:5px;height:5px;border-radius:50%;background:${disp ? '#FDE047' : '#94A3B8'}"></div>
-            </div>
-            <div style="font-size:7.5px;font-weight:800;color:#1E293B;
-              background:rgba(255,255,255,0.9);padding:0 2px;border-radius:3px;
-              line-height:1.3;white-space:nowrap">${a.id}</div>
+            <div style="background:${disp ? ROUTE_AMBULANCE_HEX : '#16202E'};border:2px solid #fff;border-radius:50%;
+              width:${disp ? 16 : 12}px;height:${disp ? 16 : 12}px;box-shadow:0 1px 3px rgba(0,0,0,0.35);margin:0 auto"></div>
+            <div style="font-size:10px;font-weight:600;color:#16202E;background:rgba(255,255,255,0.92);
+              padding:0 3px;border-radius:3px;line-height:13px;white-space:nowrap;display:inline-block;margin-top:1px">${a.id}</div>
           </div>`,
       });
 
       L.marker(ll, { icon })
         .bindPopup(`
-          <div style="font-size:11px;line-height:1.5">
-            <b style="color:#1D4ED8">${a.id}</b><br>
-            Status: <b style="color:${disp ? '#1D4ED8' : '#16A34A'}">${a.status}</b><br>
+          <div style="${POPUP}">
+            <b>${a.id}</b><br>
+            Status: <b style="color:${disp ? ROUTE_AMBULANCE_HEX : '#2A8060'}">${a.status}</b><br>
             ${a.patient_id ? `Dispatched to: <b>#${a.patient_id.slice(0, 8)}</b>` : 'Standby at sector depot'}
           </div>`)
         .addTo(layer);
     });
 
-    // ── D. Patient / 911-call markers ─────────────────────────────────────
+    // D. Patient / 911-call markers
     calls.forEach((call) => {
-      const ll    = call.lat ? [call.lat, call.lng] : kmToLatLng(call.x_km, call.y_km);
+      const ll = call.lat ? [call.lat, call.lng] : kmToLatLng(call.x_km, call.y_km);
       const isSel = call.call_id === selectedCallId;
-      const ktas  = call.phase2_result?.ktas_final;
-      const color = ktas ? (KTAS_COLORS[ktas] || '#64748B') : '#64748B';
-      const size  = isSel ? 24 : 20;
+      const ktas = call.phase2_result?.ktas_final;
+      const color = ktasHex(ktas, UNTRIAGED_HEX);
+      const size = isSel ? 26 : 22;
 
       const icon = L.divIcon({
         className: '',
-        iconSize: [size + 6, size + 20],
-        iconAnchor: [(size + 6) / 2, size + 20],
+        iconSize: [size + 20, size + 22],
+        iconAnchor: [(size + 20) / 2, size + 22],
         html: `
           <div style="text-align:center;position:relative">
             ${isSel || ktas === 1 ? `
-              <div style="
-                position:absolute;top:${-(size / 2 + 6)}px;left:50%;transform:translateX(-50%);
+              <div style="position:absolute;top:${-(size / 2 + 6)}px;left:50%;transform:translateX(-50%);
                 width:${size + 12}px;height:${size + 12}px;border-radius:50%;
-                border:2px solid ${color};opacity:0.5;animation:leaflet-pulse 1.5s infinite">
-              </div>` : ''}
-            <div style="
-              background:${color};border:2.5px solid #fff;border-radius:50%;
-              width:${size}px;height:${size}px;color:#fff;
-              font-size:${isSel ? 10 : 9}px;font-weight:900;
+                border:2px solid ${color};opacity:0.5;animation:leaflet-pulse 1.6s infinite"></div>` : ''}
+            <div style="background:${color};border:2px solid #fff;border-radius:50%;
+              width:${size}px;height:${size}px;color:#fff;font-size:11px;font-weight:600;
               display:flex;align-items:center;justify-content:center;
-              box-shadow:0 3px 8px rgba(0,0,0,0.4);margin:0 auto;
-              ${isSel ? 'outline:2px solid ' + color + ';outline-offset:2px' : ''}">
+              box-shadow:0 1px 4px rgba(0,0,0,0.35);margin:0 auto">
               ${ktas ? `T${ktas}` : '?'}
             </div>
-            <div style="font-size:8px;font-weight:800;color:#0F172A;
-              background:rgba(255,255,255,0.92);padding:0 3px;
-              border-radius:3px;white-space:nowrap;margin-top:1px">
+            <div style="font-size:10px;font-weight:600;color:#16202E;background:rgba(255,255,255,0.92);
+              padding:0 3px;border-radius:3px;line-height:13px;white-space:nowrap;display:inline-block;margin-top:1px">
               #${call.call_id.slice(0, 6)}
             </div>
           </div>`,
@@ -363,146 +341,61 @@ export default function CitySectorMap({
       L.marker(ll, { icon })
         .on('click', () => onSelectCall(call.call_id))
         .bindPopup(`
-          <div style="font-size:11px;line-height:1.5;min-width:190px">
-            <b style="color:${color};font-size:13px">911 Call — ${call.call_id}</b><br>
-            <span style="color:#64748B">${call.location_name || 'Delhi Emergency Location'}</span>
-            <hr style="margin:4px 0;border:none;border-top:1px solid #E2E8F0">
-            Age: <b>${call.age_years} yrs</b> | Complaint: <b>${call.chief_complaint_tag || 'General'}</b><br>
+          <div style="${POPUP};min-width:200px">
+            <b style="color:${color};font-size:13px">911 call ${call.call_id}</b><br>
+            <span style="${POPUP_MUTED}">${call.location_name || 'Delhi emergency location'}</span>
+            <hr style="${POPUP_RULE}">
+            Age: <b>${call.age_years} yrs</b> · Complaint: <b>${call.chief_complaint_tag || 'General'}</b><br>
             ${call.phase1_result ? `Fuzzy U_base: <b>${call.phase1_result.u_base}/100</b><br>` : ''}
-            ${call.phase2_result ? `Rough Set Triage: <b>KTAS ${call.phase2_result.ktas_final}</b> (${call.phase2_result.region_type})<br>` : ''}
+            ${call.phase2_result ? `Rough-set triage: <b>KTAS ${call.phase2_result.ktas_final}</b> (${call.phase2_result.region_type})<br>` : ''}
             ${call.phase3_result ? `
-              <div style="margin-top:5px;padding:4px 6px;background:#F8FAFC;border-radius:5px;border:1px solid #E2E8F0">
-                GA Dispatch: <b>${call.phase3_result.ambulance_id}</b> → <b>${call.phase3_result.hospital_name}</b><br>
+              <div style="margin-top:6px;padding:5px 7px;background:#F4F5F7;border-radius:4px;border:1px solid #E2E5EA">
+                GA dispatch: <b>${call.phase3_result.ambulance_id}</b> → <b>${call.phase3_result.hospital_name}</b><br>
                 Total time: <b>${call.phase3_result.t_total} min</b>
               </div>` : ''}
           </div>`)
         .addTo(layer);
     });
-
-  }, [calls, hospitals, ambulances, selectedCallId, mode, onSelectCall]);
-
-  // ── 4. Invalidate map size when container becomes visible ─────────────────
-  useEffect(() => {
-    if (mode === 'leaflet' && mapRef.current) {
-      setTimeout(() => mapRef.current?.invalidateSize(), 50);
-    }
-  }, [mode]);
+  }, [calls, hospitals, ambulances, selectedCallId, onSelectCall]);
 
   // ─── Render ───────────────────────────────────────────────────────────────
   return (
-    <div className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col overflow-hidden">
-
-      {/* ── Toolbar ── */}
-      <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-100 text-xs flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <Navigation className="w-4 h-4 text-blue-600 flex-shrink-0" />
-          <span className="font-bold text-slate-800">Delhi NCT Emergency Map</span>
-          <span className="text-slate-300">|</span>
-          <span className="text-slate-500 font-mono text-[11px]">OpenStreetMap • No API key required</span>
+    <section className="panel overflow-hidden">
+      <header className="flex items-center justify-between gap-3 border-b border-line bg-white px-4 py-3">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold">City map</h2>
+          <p className="text-xs text-muted">Delhi NCT · 20 × 20 km operating area</p>
         </div>
+      </header>
 
-        <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px] flex-shrink-0">
-          <button
-            onClick={() => setMode('leaflet')}
-            className={`px-2.5 py-1 rounded font-semibold transition ${
-              mode === 'leaflet' ? 'bg-white text-blue-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            🗺 Real Map
-          </button>
-          <button
-            onClick={() => setMode('svg')}
-            className={`px-2.5 py-1 rounded font-semibold transition ${
-              mode === 'svg' ? 'bg-white text-blue-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            📐 Grid Schema
-          </button>
-        </div>
-      </div>
+      {/* `isolate` keeps Leaflet's internal z-indexes below the sticky header */}
+      <div className="relative isolate h-[380px] sm:h-[460px] lg:h-[520px]">
+        <div ref={mapDivRef} className="h-full w-full" />
 
-      {/* ── Map body — fixed 500 px tall, never overflows ── */}
-      {mode === 'leaflet' ? (
-        <div className="relative flex-shrink-0" style={{ height: '500px' }}>
-
-          {/* The actual Leaflet mount point — MUST have explicit pixel height */}
-          <div
-            ref={mapDivRef}
-            style={{ width: '100%', height: '500px', display: 'block' }}
-          />
-
-          {/* Ctrl+Scroll hint — fades in on hover */}
-          <div className="absolute bottom-14 right-3 z-[1000] pointer-events-none">
-            <div className="bg-black/50 text-white text-[10px] px-2 py-1 rounded-md font-medium">
-              Ctrl + scroll to zoom
-            </div>
+        {isPinPlacing && (
+          <div className="pointer-events-none absolute left-1/2 top-3 z-[1000] flex max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-md bg-ink px-3 py-2 text-[13px] font-medium text-white">
+            <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Click the map to set the caller location
           </div>
-
-          {/* Legend */}
-          {legend && (
-            <div className="absolute bottom-3 left-3 z-[1000] bg-white/96 border border-slate-200 p-2.5 rounded-lg shadow-md text-[11px] space-y-1 w-56">
-              <div className="flex justify-between items-center font-bold text-slate-700 pb-1 border-b border-slate-100">
-                <span>Map Legend</span>
-                <button onClick={() => setLegend(false)} className="text-slate-400 hover:text-slate-700 leading-none text-xs">✕</button>
-              </div>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
-                {[
-                  { dot: '#DC2626', label: 'KTAS 1 Resus' },
-                  { dot: '#EA580C', label: 'KTAS 2 Emergent' },
-                  { dot: '#D97706', label: 'KTAS 3 Urgent' },
-                  { dot: '#2563EB', label: 'KTAS 4/5 Low' },
-                  { dot: '#1E3A8A', label: 'Hospital', square: true },
-                  { dot: '#475569', label: 'Ambulance' },
-                ].map(({ dot, label, square }) => (
-                  <div key={label} className="flex items-center gap-1.5">
-                    <span
-                      style={{ background: dot }}
-                      className={`flex-shrink-0 w-2.5 h-2.5 ${square ? 'rounded-sm' : 'rounded-full'}`}
-                    />
-                    <span className="text-slate-600">{label}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="text-[10px] text-slate-500 pt-1 border-t border-slate-100 leading-relaxed">
-                <span className="font-semibold text-blue-600">Dashed blue</span> = Amb → Patient<br />
-                <span className="font-semibold text-orange-500">Solid color</span> = Patient → Hospital
-              </div>
-            </div>
-          )}
-          {!legend && (
-            <button
-              onClick={() => setLegend(true)}
-              className="absolute bottom-3 left-3 z-[1000] bg-white/90 border border-slate-200 px-2 py-1 rounded-md shadow text-[11px] font-semibold text-slate-600 hover:bg-white"
-            >
-              Legend
-            </button>
-          )}
-
-          {/* Pin placement banner */}
-          {isPinPlacing && (
-            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[1000] bg-blue-900 text-white px-4 py-2 rounded-full shadow-lg text-xs font-semibold flex items-center gap-2 pointer-events-none">
-              <MapPin className="w-3.5 h-3.5 text-amber-300" />
-              Click anywhere on the map to drop caller location
-            </div>
-          )}
-        </div>
-      ) : (
-        <CitySectorMapSVG
-          hospitals={hospitals}
-          ambulances={ambulances}
-          calls={calls}
-          selectedCallId={selectedCallId}
-          onSelectCall={onSelectCall}
-          onMapClickCoordinates={onMapClickCoordinates}
-          isPinPlacing={isPinPlacing}
-        />
-      )}
-
-      {/* ── Footer ── */}
-      <div className="px-4 py-1.5 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-400 flex justify-between items-center flex-shrink-0">
-        <span>Click any patient pin to view their full Soft Computing proof in Tab 2</span>
-        <span className="font-mono">© OpenStreetMap contributors</span>
+        )}
       </div>
-    </div>
+
+      <footer className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-line bg-canvas/70 px-4 py-2.5 text-xs text-muted">
+        <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {LEGEND.map(({ color, label, square }) => (
+            <li key={label} className="flex items-center gap-1.5">
+              <span
+                className={`h-2.5 w-2.5 ${square ? 'rounded-sm' : 'rounded-full'}`}
+                style={{ backgroundColor: color }}
+                aria-hidden="true"
+              />
+              {label}
+            </li>
+          ))}
+          <li>Dashed: ambulance to patient. Solid: patient to hospital.</li>
+        </ul>
+        <span>Select a patient pin to open its inspector. Ctrl + scroll to zoom.</span>
+      </footer>
+    </section>
   );
 }

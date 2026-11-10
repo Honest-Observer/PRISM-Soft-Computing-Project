@@ -1,10 +1,8 @@
-import React, { useState } from 'react';
-import {
-  PhoneCall, Play, FastForward, CheckCircle2,
-  AlertCircle, ChevronRight, MapPin, Trash2, RotateCcw,
-  Activity, BedDouble, Crosshair, Sparkles
-} from 'lucide-react';
+import React, { useState, useCallback } from 'react';
+import { Play, RotateCcw, Trash2, Crosshair, ChevronRight, Plus } from 'lucide-react';
 import CitySectorMap from './CitySectorMap';
+import { Panel, Button, Tag, KtasTag, Bar, EmptyState, StatTile } from './ui';
+import { KTAS } from '../constants';
 
 const LANDMARKS = [
   { name: 'Connaught Inner Circle', x: 10.0, y: 10.0 },
@@ -15,17 +13,44 @@ const LANDMARKS = [
   { name: 'Rohini Sector-14', x: 4.0, y: 16.0 },
 ];
 
-const KTAS_COLORS = {
-  1: { bg: 'bg-red-50', text: 'text-red-700', border: 'border-red-300', dot: 'bg-red-600', label: 'KTAS 1 Resus' },
-  2: { bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-300', dot: 'bg-orange-600', label: 'KTAS 2 Emergent' },
-  3: { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-300', dot: 'bg-amber-600', label: 'KTAS 3 Urgent' },
-  4: { bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-300', dot: 'bg-blue-600', label: 'KTAS 4 Less Urgent' },
-  5: { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-300', dot: 'bg-emerald-600', label: 'KTAS 5 Non-Urgent' },
+// Linguistic descriptors for the intake sliders
+const getAgeBadge = (val) => {
+  if (val < 16) return { text: 'Pediatric (<16)', tone: 'info' };
+  if (val <= 64) return { text: 'Adult (16–64)', tone: 'neutral' };
+  return { text: 'Elderly (≥65)', tone: 'info' };
 };
+const getBreathingBadge = (val) => {
+  if (val <= 3.5) return { text: 'Normal', tone: 'ok' };
+  if (val <= 7.0) return { text: 'Labored', tone: 'warn' };
+  return { text: 'Gasping, critical', tone: 'crit' };
+};
+const getConsciousnessBadge = (val) => {
+  if (val <= 3.5) return { text: 'Alert', tone: 'ok' };
+  if (val <= 7.0) return { text: 'Verbal / drowsy', tone: 'warn' };
+  return { text: 'Unresponsive', tone: 'crit' };
+};
+const getTraumaBadge = (val) => {
+  if (val <= 3.5) return { text: 'None / minor', tone: 'ok' };
+  if (val <= 7.0) return { text: 'Moderate injury', tone: 'warn' };
+  return { text: 'Severe trauma', tone: 'crit' };
+};
+
+function CueSlider({ id, label, valueText, badge, ...inputProps }) {
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <label htmlFor={id} className="text-[13px] font-medium">
+          {label} <span className="font-normal tabular-nums text-muted">{valueText}</span>
+        </label>
+        <Tag tone={badge.tone}>{badge.text}</Tag>
+      </div>
+      <input id={id} type="range" {...inputProps} />
+    </div>
+  );
+}
 
 export default function Tab1DispatchWorkbench({
   statusData,
-  onRefreshStatus,
   onSelectCallForInspector,
   onStageCall,
   onStagePreset,
@@ -47,31 +72,6 @@ export default function Tab1DispatchWorkbench({
   const [isPinPlacing, setIsPinPlacing] = useState(false);
   const [selectedCallId, setSelectedCallId] = useState(null);
 
-  // Linguistic badges calculation
-  const getAgeBadge = (val) => {
-    if (val < 16) return { text: 'Pediatric (<16)', color: 'bg-purple-100 text-purple-800' };
-    if (val <= 64) return { text: 'Adult (16–64)', color: 'bg-slate-100 text-slate-700' };
-    return { text: 'Elderly (≥65)', color: 'bg-rose-100 text-rose-800' };
-  };
-
-  const getBreathingBadge = (val) => {
-    if (val <= 3.5) return { text: 'Normal', color: 'bg-emerald-100 text-emerald-800' };
-    if (val <= 7.0) return { text: 'Labored', color: 'bg-amber-100 text-amber-800' };
-    return { text: 'Gasping Critical', color: 'bg-red-100 text-red-800' };
-  };
-
-  const getConsciousnessBadge = (val) => {
-    if (val <= 3.5) return { text: 'Alert', color: 'bg-emerald-100 text-emerald-800' };
-    if (val <= 7.0) return { text: 'Verbal / Drowsy', color: 'bg-amber-100 text-amber-800' };
-    return { text: 'Unresponsive', color: 'bg-red-100 text-red-800' };
-  };
-
-  const getTraumaBadge = (val) => {
-    if (val <= 3.5) return { text: 'None / Minor', color: 'bg-emerald-100 text-emerald-800' };
-    if (val <= 7.0) return { text: 'Moderate Injury', color: 'bg-amber-100 text-amber-800' };
-    return { text: 'Severe Trauma', color: 'bg-red-100 text-red-800' };
-  };
-
   const handleStageCallSubmit = (e) => {
     e.preventDefault();
     onStageCall({
@@ -86,11 +86,19 @@ export default function Tab1DispatchWorkbench({
     setIsPinPlacing(false);
   };
 
-  const handleMapCoordSelect = ({ x_km, y_km }) => {
+  const handleMapCoordSelect = useCallback(({ x_km, y_km }) => {
     setXKm(x_km);
     setYKm(y_km);
     setIsPinPlacing(false);
-  };
+  }, []);
+
+  const handleSelectCall = useCallback(
+    (id) => {
+      setSelectedCallId(id);
+      onSelectCallForInspector(id);
+    },
+    [onSelectCallForInspector]
+  );
 
   const handleLandmarkSelect = (e) => {
     const lm = LANDMARKS.find((l) => l.name === e.target.value);
@@ -109,446 +117,370 @@ export default function Tab1DispatchWorkbench({
   const p2Count = stagedCalls.filter((c) => c.status === 'PHASE2_TRIAGED').length;
   const p3Count = stagedCalls.filter((c) => c.status === 'PHASE3_DISPATCHED').length;
 
+  const noCalls = stagedCalls.length === 0;
+  const runDisabled = isExecuting || noCalls;
+
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-      
-      {/* ─── LEFT PANEL (3 Cols): Call Intake & Execution Controls ─── */}
-      <div className="xl:col-span-3 space-y-4">
-        
-        {/* Preset Cluster Scenario Selector */}
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Preset Hotspot Scenarios</span>
-            <button
-              onClick={onResetBoard}
-              className="text-xs text-slate-500 hover:text-red-600 flex items-center gap-1 transition"
-              title="Reset all calls and hospital allocations"
-            >
-              <RotateCcw className="w-3 h-3" /> Reset
-            </button>
-          </div>
-          <select
-            onChange={(e) => {
-              if (e.target.value) {
-                onStagePreset(e.target.value);
-                e.target.value = '';
-              }
-            }}
-            className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
-            defaultValue=""
-          >
-            <option value="" disabled>-- Load Realistic Emergency Scenario --</option>
-            <option value="highway_pileup">Scenario A: Highway Multi-Vehicle Pileup (8 Calls)</option>
-            <option value="industrial_leak">Scenario B: Industrial Chemical Leak (12 Calls)</option>
-            <option value="monsoon_surge">Scenario C: City-Wide Monsoon Flood Surge (15 Calls)</option>
-          </select>
+    <div className="space-y-4">
+      {/* ─── Pipeline command bar ─── */}
+      <section className="panel flex flex-wrap items-center justify-between gap-x-8 gap-y-4 px-4 py-3.5">
+        <div
+          role="group"
+          aria-label="Calls by pipeline stage"
+          className="grid min-w-[280px] flex-1 grid-cols-2 gap-3 sm:grid-cols-4 xl:max-w-[640px]"
+        >
+          <StatTile label="Awaiting triage" value={stagedCount} tone="neutral" />
+          <StatTile label="Fuzzy scored" value={p1Count} tone="violet" />
+          <StatTile label="Triaged" value={p2Count} tone="teal" />
+          <StatTile label="Dispatched" value={p3Count} tone="ok" />
         </div>
 
-        {/* Individual Call Stager Card */}
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-          <div className="flex items-center gap-2 mb-3 text-slate-800">
-            <PhoneCall className="w-4 h-4 text-blue-600" />
-            <h2 className="text-sm font-semibold">911 Bystander Call Intake</h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1.5" role="group" aria-label="Run a single phase">
+            <span className="mr-1 hidden text-xs text-muted sm:inline">Step by step</span>
+            <Button
+              size="sm"
+              className="!border-violet/30 !bg-violet-soft !text-violet hover:!bg-violet/10"
+              onClick={onRunPhase1}
+              disabled={runDisabled}
+              title="Runs Mamdani FIS: computes U_base continuous urgency"
+            >
+              1. Fuzzy FIS
+            </Button>
+            <Button
+              size="sm"
+              className="!border-teal/30 !bg-teal-soft !text-teal hover:!bg-teal/10"
+              onClick={onRunPhase2}
+              disabled={runDisabled}
+              title="Runs Rough Set Engine: assigns KTAS 1-5"
+            >
+              2. Rough set
+            </Button>
+            <Button
+              size="sm"
+              className="!border-warn/30 !bg-warn-soft !text-warn hover:!bg-warn/10"
+              onClick={() => onRunPhase3()}
+              disabled={runDisabled}
+              title="Runs Genetic Algorithm: assigns ambulance and hospital"
+            >
+              3. GA routing
+            </Button>
           </div>
-          <p className="text-[11px] text-slate-500 mb-4">
-            Zero Telemetry Paradox: Only 4 observable pre-hospital cues accepted. Post-arrival vitals remain unobserved.
-          </p>
+          <Button
+            variant="primary"
+            icon={Play}
+            onClick={() => onExecuteAll()}
+            disabled={runDisabled}
+          >
+            {isExecuting ? 'Computing optimization…' : 'Run full pipeline'}
+          </Button>
+        </div>
+      </section>
 
-          <form onSubmit={handleStageCallSubmit} className="space-y-3.5 text-xs">
-            {/* Coordinate Selector */}
-            <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-[320px_minmax(0,1fr)_340px]">
+        {/* ─── Call intake ─── */}
+        <Panel
+          title="911 call intake"
+          description="Only the four cues a bystander can observe are collected."
+          tone="accent"
+          className="order-3 self-start lg:order-3 xl:order-1"
+        >
+          <div className="mb-4 border-b border-line pb-4">
+            <label htmlFor="scenario" className="field-label">Load a scenario</label>
+            <select
+              id="scenario"
+              onChange={(e) => {
+                if (e.target.value) {
+                  onStagePreset(e.target.value);
+                  e.target.value = '';
+                }
+              }}
+              className="field"
+              defaultValue=""
+            >
+              <option value="" disabled>Choose a realistic emergency…</option>
+              <option value="highway_pileup">A: Highway multi-vehicle pileup (8 calls)</option>
+              <option value="industrial_leak">B: Industrial chemical leak (12 calls)</option>
+              <option value="monsoon_surge">C: City-wide monsoon flood surge (15 calls)</option>
+            </select>
+          </div>
+
+          <form onSubmit={handleStageCallSubmit} className="space-y-4">
+            <fieldset className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="font-medium text-slate-700 flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-slate-500" /> Sector Coordinates
-                </span>
-                <button
-                  type="button"
+                <legend className="text-[13px] font-medium">Caller location (km)</legend>
+                <Button
+                  size="sm"
+                  variant={isPinPlacing ? 'primary' : 'secondary'}
+                  icon={Crosshair}
                   onClick={() => setIsPinPlacing(!isPinPlacing)}
-                  className={`px-2 py-0.5 rounded text-[11px] font-semibold flex items-center gap-1 transition ${
-                    isPinPlacing
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
-                  }`}
+                  aria-pressed={isPinPlacing}
                 >
-                  <Crosshair className="w-3 h-3" />
-                  {isPinPlacing ? 'Click Map...' : 'Pick on Map'}
-                </button>
+                  {isPinPlacing ? 'Click the map…' : 'Pick on map'}
+                </Button>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <span className="text-[10px] text-slate-400">X (km):</span>
+                  <label htmlFor="x-km" className="text-xs text-muted">X</label>
                   <input
+                    id="x-km"
                     type="number"
                     step="0.1"
                     min="0"
                     max="20"
                     value={xKm}
                     onChange={(e) => setXKm(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded px-2 py-1 text-slate-800 font-mono"
+                    className="field tabular-nums"
                   />
                 </div>
                 <div>
-                  <span className="text-[10px] text-slate-400">Y (km):</span>
+                  <label htmlFor="y-km" className="text-xs text-muted">Y</label>
                   <input
+                    id="y-km"
                     type="number"
                     step="0.1"
                     min="0"
                     max="20"
                     value={yKm}
                     onChange={(e) => setYKm(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded px-2 py-1 text-slate-800 font-mono"
+                    className="field tabular-nums"
                   />
                 </div>
               </div>
 
-              <div>
-                <select
-                  onChange={handleLandmarkSelect}
-                  className="w-full text-[11px] bg-white border border-slate-200 rounded p-1 text-slate-600"
-                  defaultValue=""
-                >
-                  <option value="" disabled>-- Or jump to city landmark --</option>
-                  {LANDMARKS.map((lm) => (
-                    <option key={lm.name} value={lm.name}>
-                      {lm.name} ({lm.x}, {lm.y})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+              <select
+                aria-label="Jump to a city landmark"
+                onChange={handleLandmarkSelect}
+                className="field text-[13px]"
+                defaultValue=""
+              >
+                <option value="" disabled>Or jump to a landmark…</option>
+                {LANDMARKS.map((lm) => (
+                  <option key={lm.name} value={lm.name}>
+                    {lm.name} ({lm.x}, {lm.y})
+                  </option>
+                ))}
+              </select>
+            </fieldset>
 
-            {/* Slider 1: Age */}
+            <CueSlider
+              id="cue-age"
+              label="Patient age"
+              valueText={`${age} yrs`}
+              badge={getAgeBadge(age)}
+              min="0"
+              max="100"
+              value={age}
+              onChange={(e) => setAge(e.target.value)}
+            />
+            <CueSlider
+              id="cue-breathing"
+              label="Breathing"
+              valueText={`${breathing}/10`}
+              badge={getBreathingBadge(breathing)}
+              min="0"
+              max="10"
+              step="0.1"
+              value={breathing}
+              onChange={(e) => setBreathing(e.target.value)}
+            />
+            <CueSlider
+              id="cue-consciousness"
+              label="Consciousness (AVPU)"
+              valueText={`${consciousness}/10`}
+              badge={getConsciousnessBadge(consciousness)}
+              min="0"
+              max="10"
+              step="0.1"
+              value={consciousness}
+              onChange={(e) => setConsciousness(e.target.value)}
+            />
+            <CueSlider
+              id="cue-trauma"
+              label="Visible trauma / bleeding"
+              valueText={`${trauma}/10`}
+              badge={getTraumaBadge(trauma)}
+              min="0"
+              max="10"
+              step="0.1"
+              value={trauma}
+              onChange={(e) => setTrauma(e.target.value)}
+            />
+
             <div>
-              <div className="flex justify-between items-center mb-1">
-                <span className="font-medium text-slate-700">1. Patient Age: <span className="font-mono text-slate-900">{age} yrs</span></span>
-                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${getAgeBadge(age).color}`}>
-                  {getAgeBadge(age).text}
-                </span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={age}
-                onChange={(e) => setAge(e.target.value)}
-                className="w-full cursor-pointer accent-blue-900"
-              />
-            </div>
-
-            {/* Slider 2: Breathing */}
-            <div>
-              <div className="flex justify-between items-center mb-1">
-                <span className="font-medium text-slate-700">2. Breathing Pattern: <span className="font-mono text-slate-900">{breathing}/10</span></span>
-                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${getBreathingBadge(breathing).color}`}>
-                  {getBreathingBadge(breathing).text}
-                </span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="10"
-                step="0.1"
-                value={breathing}
-                onChange={(e) => setBreathing(e.target.value)}
-                className="w-full cursor-pointer accent-blue-900"
-              />
-            </div>
-
-            {/* Slider 3: Consciousness */}
-            <div>
-              <div className="flex justify-between items-center mb-1">
-                <span className="font-medium text-slate-700">3. Consciousness / AVPU: <span className="font-mono text-slate-900">{consciousness}/10</span></span>
-                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${getConsciousnessBadge(consciousness).color}`}>
-                  {getConsciousnessBadge(consciousness).text}
-                </span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="10"
-                step="0.1"
-                value={consciousness}
-                onChange={(e) => setConsciousness(e.target.value)}
-                className="w-full cursor-pointer accent-blue-900"
-              />
-            </div>
-
-            {/* Slider 4: Visible Trauma */}
-            <div>
-              <div className="flex justify-between items-center mb-1">
-                <span className="font-medium text-slate-700">4. Visible Trauma / Bleed: <span className="font-mono text-slate-900">{trauma}/10</span></span>
-                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${getTraumaBadge(trauma).color}`}>
-                  {getTraumaBadge(trauma).text}
-                </span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="10"
-                step="0.1"
-                value={trauma}
-                onChange={(e) => setTrauma(e.target.value)}
-                className="w-full cursor-pointer accent-blue-900"
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-2 bg-slate-800 text-white rounded-lg font-semibold hover:bg-slate-900 transition flex items-center justify-center gap-1.5 shadow-sm"
-            >
-              + Stage 911 Call to Queue
-            </button>
-            <div className="text-[10px] text-center text-slate-400">
-              Staging adds call as untriaged (does not alter hospital beds)
+              <Button type="submit" variant="primary" icon={Plus} className="w-full">
+                Add call to queue
+              </Button>
+              <p className="mt-2 text-xs text-muted">
+                Added calls are untriaged. Hospital beds don’t change until the pipeline runs.
+              </p>
             </div>
           </form>
-        </div>
+        </Panel>
 
-        {/* Execution Control Box */}
-        <div className="bg-gradient-to-b from-blue-50 to-white p-4 rounded-xl border border-blue-200 shadow-sm space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-blue-950 uppercase tracking-wide flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-blue-600" /> Pipeline Orchestration
-            </span>
-            <span className="text-[11px] font-semibold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-full">
-              {stagedCalls.length} Calls in System
-            </span>
-          </div>
+        {/* ─── Map and hospital capacity ─── */}
+        <div className="order-1 space-y-4 lg:col-span-2 xl:order-2 xl:col-span-1">
+          <CitySectorMap
+            hospitals={hospitals}
+            ambulances={ambulances}
+            calls={stagedCalls}
+            selectedCallId={selectedCallId}
+            onSelectCall={handleSelectCall}
+            onMapClickCoordinates={handleMapCoordSelect}
+            isPinPlacing={isPinPlacing}
+          />
 
-          {/* Primary Execute All Button */}
-          <button
-            onClick={() => onExecuteAll()}
-            disabled={isExecuting || stagedCalls.length === 0}
-            className={`w-full py-2.5 rounded-lg text-xs font-bold tracking-wide uppercase shadow transition flex items-center justify-center gap-2 ${
-              isExecuting || stagedCalls.length === 0
-                ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
-                : 'bg-blue-900 text-white hover:bg-blue-800'
-            }`}
+          <Panel
+            title="Hospital beds"
+            tone="teal"
+            description="Beds in use, including patients newly routed by the GA"
+            action={
+              <div className="hidden items-center gap-4 text-xs text-muted sm:flex">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-sm bg-line-strong" /> Baseline
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-sm bg-accent" /> Routed by GA
+                </span>
+              </div>
+            }
           >
-            <Play className="w-4 h-4 fill-white" />
-            {isExecuting ? 'Computing Optimization...' : 'Execute Full 3-Phase Pipeline'}
-          </button>
+            {hospitals.length === 0 ? (
+              <p className="text-sm text-muted">No hospital data available.</p>
+            ) : (
+              <ul className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2 2xl:grid-cols-3">
+                {hospitals.map((hosp) => {
+                  const baseline = hosp.occupied_baseline;
+                  const newlyAssigned = hosp.new_ga_assigned || 0;
+                  const total = hosp.total_beds;
+                  const remaining = total - baseline - newlyAssigned;
+                  const pctBaseline = (baseline / total) * 100;
+                  const pctNew = (newlyAssigned / total) * 100;
 
-          {/* Viva Step-by-Step Mode Bar */}
-          <div className="pt-2 border-t border-blue-100">
-            <div className="text-[11px] font-semibold text-slate-600 mb-1.5">Viva Voce Step-by-Step Mode:</div>
-            <div className="grid grid-cols-3 gap-1.5 text-[10px]">
-              <button
-                onClick={onRunPhase1}
-                disabled={isExecuting || stagedCalls.length === 0}
-                className="py-1.5 px-1 bg-white border border-purple-300 text-purple-800 rounded font-semibold hover:bg-purple-50 disabled:opacity-40 transition text-center shadow-xs"
-                title="Runs Mamdani FIS: computes U_base continuous urgency"
-              >
-                1. Fuzzy FIS
-              </button>
-              <button
-                onClick={onRunPhase2}
-                disabled={isExecuting || stagedCalls.length === 0}
-                className="py-1.5 px-1 bg-white border border-emerald-300 text-emerald-800 rounded font-semibold hover:bg-emerald-50 disabled:opacity-40 transition text-center shadow-xs"
-                title="Runs Rough Set Engine: assigns KTAS 1-5"
-              >
-                2. Rough Set
-              </button>
-              <button
-                onClick={() => onRunPhase3()}
-                disabled={isExecuting || stagedCalls.length === 0}
-                className="py-1.5 px-1 bg-white border border-amber-300 text-amber-800 rounded font-semibold hover:bg-amber-50 disabled:opacity-40 transition text-center shadow-xs"
-                title="Runs Genetic Algorithm: assigns Ambulance & Hospital"
-              >
-                3. GA Route
-              </button>
-            </div>
-          </div>
+                  return (
+                    <li key={hosp.id}>
+                      <div className="mb-1.5 flex items-baseline justify-between gap-2 text-[13px]">
+                        <span className="truncate font-medium" title={hosp.name}>{hosp.name}</span>
+                        {remaining < 0 ? (
+                          <span className="shrink-0 font-medium tabular-nums text-crit">
+                            Over by {Math.abs(remaining)}
+                          </span>
+                        ) : (
+                          <span className="shrink-0 tabular-nums text-muted">
+                            {total - remaining}/{total}
+                          </span>
+                        )}
+                      </div>
+                      <Bar
+                        className="h-2"
+                        segments={[
+                          { pct: pctBaseline, className: 'bg-line-strong', title: `Baseline: ${baseline} beds` },
+                          { pct: pctNew, className: 'bg-accent', title: `GA assigned: +${newlyAssigned} beds` },
+                        ]}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Panel>
         </div>
 
-      </div>
-
-      {/* ─── CENTER PANEL (6 Cols): Interactive Real Delhi Leaflet Map ─── */}
-      <div className="xl:col-span-6">
-        <CitySectorMap
-          hospitals={hospitals}
-          ambulances={ambulances}
-          calls={stagedCalls}
-          selectedCallId={selectedCallId}
-          onSelectCall={(id) => {
-            setSelectedCallId(id);
-            onSelectCallForInspector(id);
-          }}
-          onMapClickCoordinates={handleMapCoordSelect}
-          isPinPlacing={isPinPlacing}
-        />
-      </div>
-
-      {/* ─── RIGHT PANEL (3 Cols): Hospital Beds & Active Queue ─── */}
-      <div className="xl:col-span-3 space-y-4">
-        
-        {/* Hospital Bed Utilization */}
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700 flex items-center gap-1.5">
-              <BedDouble className="w-3.5 h-3.5 text-blue-700" /> Hospital Bed Allocations
-            </h3>
-            <span className="text-[10px] text-slate-400">Capacity & GA Impact</span>
-          </div>
-
-          <div className="space-y-2.5">
-            {hospitals.map((hosp) => {
-              const baseline = hosp.occupied_baseline;
-              const newlyAssigned = hosp.new_ga_assigned || 0;
-              const total = hosp.total_beds;
-              const remaining = total - baseline - newlyAssigned;
-              const pctBaseline = (baseline / total) * 100;
-              const pctNew = (newlyAssigned / total) * 100;
-
-              return (
-                <div key={hosp.id} className="text-xs">
-                  <div className="flex justify-between items-center text-[11px] mb-1">
-                    <span className="font-semibold text-slate-800 truncate" title={hosp.name}>
-                      {hosp.name}
-                    </span>
-                    <span className="font-mono text-[10px] text-slate-500">
-                      {remaining < 0 ? (
-                        <span className="text-red-600 font-bold">OVERFLOW ({remaining})</span>
-                      ) : (
-                        `${total - remaining}/${total} beds`
-                      )}
-                    </span>
-                  </div>
-
-                  {/* Dual-color Progress Bar */}
-                  <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex border border-slate-200">
-                    {/* Baseline occupied */}
-                    <div
-                      style={{ width: `${pctBaseline}%` }}
-                      className="bg-slate-400 h-full"
-                      title={`Baseline: ${baseline} beds`}
-                    />
-                    {/* Newly routed by GA */}
-                    <div
-                      style={{ width: `${pctNew}%` }}
-                      className="bg-blue-600 h-full animate-in fade-in duration-300"
-                      title={`GA Assigned: +${newlyAssigned} beds`}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-500">
-            <div className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded bg-slate-400"></span>
-              <span>Baseline Occupied</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded bg-blue-600"></span>
-              <span>+ Newly GA-Routed</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Active Emergency Calls Queue */}
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700 flex items-center gap-1.5">
-              <Activity className="w-3.5 h-3.5 text-blue-700" /> Active Emergency Queue
-            </h3>
-            <span className="text-[11px] font-mono text-slate-500">
-              {stagedCalls.length} Staged
-            </span>
-          </div>
-
-          {stagedCalls.length === 0 ? (
-            <div className="p-8 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-lg">
-              No calls active. Use the intake sliders on the left or load a preset scenario.
+        {/* ─── Emergency queue ─── */}
+        <Panel
+          title={`Emergency queue (${stagedCalls.length})`}
+          tone="violet"
+          className="order-2 self-start lg:order-2 xl:order-3"
+          bodyClassName="p-0"
+          action={
+            <Button
+              size="sm"
+              variant="quiet"
+              icon={RotateCcw}
+              onClick={onResetBoard}
+              title="Reset all calls and hospital allocations"
+            >
+              Reset board
+            </Button>
+          }
+        >
+          {noCalls ? (
+            <div className="p-4">
+              <EmptyState title="No calls in the queue">
+                Add a call with the intake form or load a scenario to get started.
+              </EmptyState>
             </div>
           ) : (
-            <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
+            <ul className="max-h-[640px] divide-y divide-line overflow-y-auto">
               {stagedCalls.map((call) => {
                 const ktas = call.phase2_result?.ktas_final;
-                const ktasMeta = ktas ? KTAS_COLORS[ktas] : null;
                 const p3 = call.phase3_result;
+                const selected = selectedCallId === call.call_id;
 
                 return (
-                  <div
+                  <li
                     key={call.call_id}
-                    className={`p-2.5 rounded-lg border text-xs transition ${
-                      selectedCallId === call.call_id
-                        ? 'border-blue-500 bg-blue-50/50 shadow-sm'
-                        : 'border-slate-200 bg-slate-50/60 hover:bg-white'
-                    }`}
+                    className={`border-l-[3px] px-4 py-3 transition-colors ${selected ? 'bg-accent-soft' : 'hover:bg-canvas/70'}`}
+                    style={{ borderLeftColor: ktas ? KTAS[ktas].hex : '#C9D2E3' }}
                   >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-bold text-slate-900 font-mono text-[11px]">
-                        #{call.call_id}
-                      </span>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="truncate font-mono text-[13px] font-medium" title={call.call_id}>
+                          #{call.call_id}
+                        </div>
+                        <div className="mt-0.5 text-xs tabular-nums text-muted">
+                          Age {call.age_years} · Resp {call.breathing_score} · Mental {call.consciousness_score} · Trauma {call.trauma_score}
+                        </div>
+                      </div>
                       <button
+                        type="button"
                         onClick={() => onDeleteCall(call.call_id)}
-                        className="text-slate-400 hover:text-red-600 transition"
+                        className="-mr-1 shrink-0 rounded p-1 text-subtle transition-colors hover:bg-crit-soft hover:text-crit"
                         title="Remove call"
+                        aria-label={`Remove call ${call.call_id}`}
                       >
-                        <Trash2 className="w-3 h-3" />
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
 
-                    {/* Status Pipeline Step Indicator */}
-                    <div className="mb-2 text-[10px]">
-                      {call.status === 'STAGED' && (
-                        <span className="inline-block px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold">
-                          Awaiting Triage
-                        </span>
-                      )}
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      {call.status === 'STAGED' && <Tag>Awaiting triage</Tag>}
                       {call.status === 'PHASE1_FUZZIFIED' && (
-                        <span className="inline-block px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 font-semibold">
-                          Phase 1: U_base = {call.phase1_result.u_base}
-                        </span>
+                        <Tag tone="violet">Urgency U_base {call.phase1_result.u_base}</Tag>
                       )}
                       {call.status === 'PHASE2_TRIAGED' && (
-                        <span className={`inline-block px-1.5 py-0.5 rounded font-semibold ${ktasMeta?.bg} ${ktasMeta?.text}`}>
-                          Phase 2: {ktasMeta?.label} ({call.phase2_result.region_type === 'LOWER_APPROX' ? 'Certain' : 'Boundary Resolved'})
-                        </span>
-                      )}
-                      {call.status === 'PHASE3_DISPATCHED' && p3 && (
-                        <div className="space-y-0.5">
-                          <span className={`inline-block px-1.5 py-0.5 rounded font-semibold ${ktasMeta?.bg} ${ktasMeta?.text}`}>
-                            {ktasMeta?.label}
+                        <>
+                          <KtasTag ktas={ktas} />
+                          <span className="text-xs text-muted">
+                            {call.phase2_result.region_type === 'LOWER_APPROX' ? 'Certain' : 'Boundary resolved'}
                           </span>
-                          <div className="text-[11px] text-blue-900 font-semibold">
-                            {p3.ambulance_id} &rarr; {p3.hospital_name} ({p3.t_total}m)
-                          </div>
-                        </div>
+                        </>
                       )}
+                      {call.status === 'PHASE3_DISPATCHED' && p3 && <KtasTag ktas={ktas} />}
                     </div>
 
-                    {/* Symptom summary badges */}
-                    <div className="flex flex-wrap gap-1 mb-2 text-[9px] text-slate-500">
-                      <span>Age: {call.age_years}y</span>
-                      <span>&bull;</span>
-                      <span>Resp: {call.breathing_score}</span>
-                      <span>&bull;</span>
-                      <span>Mental: {call.consciousness_score}</span>
-                      <span>&bull;</span>
-                      <span>Trauma: {call.trauma_score}</span>
-                    </div>
+                    {call.status === 'PHASE3_DISPATCHED' && p3 && (
+                      <p className="mt-2 text-[13px] font-medium">
+                        {p3.ambulance_id} → {p3.hospital_name}{' '}
+                        <span className="font-normal tabular-nums text-muted">({p3.t_total} min)</span>
+                      </p>
+                    )}
 
-                    {/* Inspect Math button */}
                     <button
+                      type="button"
                       onClick={() => onSelectCallForInspector(call.call_id)}
-                      className="w-full py-1 px-2 bg-white border border-slate-300 rounded text-slate-700 hover:text-blue-900 hover:border-blue-400 font-semibold text-[10px] flex items-center justify-center gap-1 transition"
+                      className="mt-2 inline-flex items-center gap-0.5 text-[13px] font-medium text-accent hover:underline"
                     >
-                      Inspect Soft Computing Proof <ChevronRight className="w-3 h-3" />
+                      Inspect the reasoning <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           )}
-        </div>
-
+        </Panel>
       </div>
-
     </div>
   );
 }
-
