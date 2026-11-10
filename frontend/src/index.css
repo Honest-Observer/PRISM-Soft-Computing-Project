@@ -47,3 +47,29 @@ input[type="range"]::-webkit-slider-thumb {
 }
 .pin-staged { animation: pulse-pin 1.5s ease-in-out infinite; }
 
+/* Leaflet pulse ring animation for KTAS 1 / selected pins */
+@keyframes leaflet-pulse {
+  0%   { transform: translateX(-50%) scale(0.85); opacity: 0.7; }
+  70%  { transform: translateX(-50%) scale(1.5);  opacity: 0;   }
+  100% { transform: translateX(-50%) scale(0.85); opacity: 0;   }
+}
+
+/*
+ * Critical Leaflet fix: Tailwind preflight sets `img { max-width: 100% }`
+ * which breaks Leaflet tile images. The rule below restores normal tile sizing.
+ */
+.leaflet-container img.leaflet-tile {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+/* Prevent Leaflet container from overflowing its parent */
+.leaflet-container {
+  font-family: inherit;
+}
+
+/* Smooth Leaflet pan animation */
+.leaflet-pan-anim .leaflet-map-pane {
+  transition: transform 0.1s linear !important;
+}
+
