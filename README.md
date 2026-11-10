@@ -157,11 +157,11 @@ Open your browser at `http://localhost:5173`.
 
 ---
 
-## 6. Project Invariants Verified
+## 7. Project Invariants Verified
 
 - [x] **Zero Telemetry Paradox:** Intake UI only takes 4 bystander cues; post-arrival vitals remain unobserved.
 - [x] **Explicit Two-Stage Workflow:** Staging a call never alters hospital bed bars or ambulance routes until the pipeline is executed.
 - [x] **Step-by-Step Viva Execution:** 3 dedicated step buttons for Phase 1 $\to$ Phase 2 $\to$ Phase 3 demonstration.
-- [x] **100% Offline SVG Canvas Map:** Zero external tile APIs, zero watermarks, 20km $\times$ 20km Delhi archetypal grid.
+- [x] **Real Interactive Map + Offline Fallback:** Real NCT Delhi coordinates using OpenStreetMap (zero API key) and emergency arterial corridors, with seamless offline SVG fallback.
 - [x] **Strict Progressive Disclosure:** High-contrast light academic theme, mathematical modals on demand, no formula walls.
 

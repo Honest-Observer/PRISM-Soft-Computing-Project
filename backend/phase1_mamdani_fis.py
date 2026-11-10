@@ -70,11 +70,11 @@ def mu_trauma(x):
 
 
 def mu_age(x):
-    """Age [0,100]: Pediatric / Adult / Elderly"""
+    """Age [0,120]: Pediatric / Adult / Elderly"""
     return {
         "Pediatric": trapmf(np.array([x]), [0, 0, 8, 16])[0],
         "Adult":     trapmf(np.array([x]), [12, 22, 55, 68])[0],
-        "Elderly":   trapmf(np.array([x]), [60, 72, 100, 100])[0],
+        "Elderly":   trapmf(np.array([x]), [60, 72, 120, 120])[0],
     }
 
 
@@ -140,7 +140,13 @@ def run_mamdani_fis(x_resp: float, x_mental: float, x_trauma: float,
       agg_curve_y       : list[float] — aggregated membership values
       required_specialty: str
     """
-    # 1. Fuzzify inputs
+    # 1. Fuzzify inputs (with defensive clipping to safe domain)
+    x_resp = float(np.clip(float(x_resp), 0.0, 10.0))
+    x_mental = float(np.clip(float(x_mental), 0.0, 10.0))
+    x_trauma = float(np.clip(float(x_trauma), 0.0, 10.0))
+    x_age = float(np.clip(float(x_age), 0.0, 120.0))
+    chief_tag = str(chief_tag).strip() or "GENERAL_ER"
+
     mresp   = mu_resp(x_resp)
     mmental = mu_mental(x_mental)
     mtrauma = mu_trauma(x_trauma)
@@ -198,14 +204,14 @@ def run_mamdani_fis(x_resp: float, x_mental: float, x_trauma: float,
     else:               risk_label = "Non-Urgent"
 
     return {
-        "u_base": round(u_base, 2),
+        "u_base": float(round(u_base, 2)),
         "risk_label": risk_label,
         "fired_rules": fired_rules,
         "memberships": {
-            "resp":   {k: round(v, 4) for k, v in mresp.items()},
-            "mental": {k: round(v, 4) for k, v in mmental.items()},
-            "trauma": {k: round(v, 4) for k, v in mtrauma.items()},
-            "age":    {k: round(v, 4) for k, v in mage.items()},
+            "resp":   {k: float(round(float(v), 4)) for k, v in mresp.items()},
+            "mental": {k: float(round(float(v), 4)) for k, v in mmental.items()},
+            "trauma": {k: float(round(float(v), 4)) for k, v in mtrauma.items()},
+            "age":    {k: float(round(float(v), 4)) for k, v in mage.items()},
         },
         "agg_curve_x": OUTPUT_GRID.tolist(),
         "agg_curve_y": agg.tolist(),

@@ -270,9 +270,33 @@ def run_ga_dispatcher(patients: list, ambulances: list, hospitals: list,
         patients = sorted(patients, key=lambda p: p.get("composite_weight", 0), reverse=True)[:M]
     n = len(patients)
 
-    if n == 0:
-        return {"assignments": [], "best_fitness": 0, "min_cost": 0,
-                "generations_history": [], "greedy_comparison": {}, "hospital_loads": {}}
+    if n == 0 or M == 0 or H == 0:
+        return {
+            "assignments": [],
+            "best_fitness": 0.0,
+            "min_cost": 0.0,
+            "generations_history": [],
+            "penalty_detail": {
+                "bed_overflows": 0,
+                "specialty_mismatches": 0,
+                "golden_hour_violations": 0,
+                "avg_critical_time_min": 0.0,
+                "golden_compliance_pct": 100.0,
+            },
+            "hospital_loads": {str(h["id"]): 0 for h in hospitals},
+            "greedy_comparison": {
+                "assignments": [],
+                "golden_compliance_pct": 100.0,
+                "bed_overflows": 0,
+                "specialty_mismatches": 0,
+                "avg_critical_time_min": 0.0,
+                "total_cost": 0.0,
+            },
+            "gene_map": {
+                "ambulance_genes": [],
+                "hospital_genes": [],
+            },
+        }
 
     n_elite = max(1, int(0.05 * pop_size))
 

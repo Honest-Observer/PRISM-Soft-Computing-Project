@@ -277,7 +277,7 @@ def stage_call(body: BystanderCallInput):
         "breathing_score": float(body.breathing_score),
         "consciousness_score": float(body.consciousness_score),
         "trauma_score": float(body.trauma_score),
-        "chief_complaint_tag": str(body.chief_complaint_tag),
+        "chief_complaint_tag": str(body.chief_complaint_tag).strip() or "GENERAL_ER",
         "status": "STAGED",
         "phase1_result": None,
         "phase2_result": None,
@@ -290,11 +290,15 @@ def stage_call(body: BystanderCallInput):
 @app.post("/api/calls/preset")
 def stage_preset(body: PresetScenarioRequest):
     _reset_city()
-    if body.scenario == "clear":
+    scenario_clean = str(body.scenario).strip().lower()
+    if scenario_clean in ("clear", "none", "empty"):
         return to_jsonable({"success": True, "staged_count": 0, "calls": []})
-    calls = build_scenario_calls(body.scenario)
+    calls = build_scenario_calls(scenario_clean)
     if not calls:
-        raise HTTPException(400, f"Unknown scenario: {body.scenario}")
+        raise HTTPException(
+            400,
+            f"Unknown scenario: '{body.scenario}'. Available: ['highway_pileup', 'industrial_leak', 'monsoon_surge', 'clear']"
+        )
     staged_calls.extend(calls)
     return to_jsonable({"success": True, "staged_count": len(calls), "calls": staged_calls})
 

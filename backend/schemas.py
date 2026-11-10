@@ -9,11 +9,11 @@ class BystanderCallInput(BaseModel):
     call_id: Optional[str] = None
     x_km: float = Field(..., ge=0.0, le=20.0, description="X coordinate on 20km grid")
     y_km: float = Field(..., ge=0.0, le=20.0, description="Y coordinate on 20km grid")
-    age_years: float = Field(..., ge=0.0, le=100.0)
+    age_years: float = Field(..., ge=0.0, le=120.0)
     breathing_score: float = Field(..., ge=0.0, le=10.0)
     consciousness_score: float = Field(..., ge=0.0, le=10.0)
     trauma_score: float = Field(..., ge=0.0, le=10.0)
-    chief_complaint_tag: str = "GENERAL"
+    chief_complaint_tag: str = "GENERAL_ER"
 
 
 class PresetScenarioRequest(BaseModel):
@@ -21,9 +21,9 @@ class PresetScenarioRequest(BaseModel):
 
 
 class PipelineRunRequest(BaseModel):
-    pop_size: int = Field(default=80, ge=20, le=200)
-    generations: int = Field(default=60, ge=10, le=200)
-    mutation_rate: float = Field(default=0.15, ge=0.01, le=0.50)
-    crossover_rate: float = Field(default=0.85, ge=0.50, le=0.95)
-    traffic_multiplier: float = Field(default=1.0, ge=1.0, le=3.0)
+    pop_size: int = Field(default=80, ge=10, le=300)
+    generations: int = Field(default=60, ge=5, le=300)
+    mutation_rate: float = Field(default=0.15, ge=0.0, le=1.0)
+    crossover_rate: float = Field(default=0.85, ge=0.10, le=1.0)
+    traffic_multiplier: float = Field(default=1.0, ge=0.5, le=5.0)
 

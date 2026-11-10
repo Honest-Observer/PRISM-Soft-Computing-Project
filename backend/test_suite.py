@@ -248,6 +248,57 @@ class TestAPIEndpoints(unittest.TestCase):
         # Ensure MLP under-triage metric is present
         self.assertGreater(benchmarks["nn_comparison"]["mlp_imputed"]["critical_undertriage_rate_pct"], 0)
 
+    def test_jsonable_encoder_compatibility_all_scenarios(self):
+        """Destructive check: ensure zero NumPy serialization exceptions across all scenarios."""
+        from fastapi.encoders import jsonable_encoder
+        
+        # Test system status serialization
+        status = main.system_status()
+        enc_status = jsonable_encoder(status)
+        self.assertIsInstance(enc_status, dict)
+
+        for scn in ["highway_pileup", "industrial_leak", "monsoon_surge"]:
+            stg = main.stage_preset(schemas.PresetScenarioRequest(scenario=scn))
+            enc_stg = jsonable_encoder(stg)
+            self.assertTrue(enc_stg["success"])
+            
+            res = main.execute_all(schemas.PipelineRunRequest(pop_size=30, generations=10))
+            enc_res = jsonable_encoder(res)
+            self.assertTrue(enc_res["success"])
+            self.assertIn("assignments", enc_res["ga_result"])
+            self.assertIn("penalty_detail", enc_res["ga_result"])
+            self.assertIn("gene_map", enc_res["ga_result"])
+
+    def test_extreme_inputs_and_bounds_checking(self):
+        """Verify boundary clinical cues and coordinates are handled safely."""
+        from fastapi.encoders import jsonable_encoder
+
+        main.reset_board()
+        # Infant patient with minimum vitals
+        call_infant = main.stage_call(schemas.BystanderCallInput(
+            x_km=0.0, y_km=0.0, age_years=0.5, breathing_score=0.0,
+            consciousness_score=0.0, trauma_score=0.0, chief_complaint_tag="GENERAL_ER"
+        ))
+        self.assertTrue(call_infant["success"])
+
+        # Centenarian patient with maximum trauma
+        call_elderly = main.stage_call(schemas.BystanderCallInput(
+            x_km=20.0, y_km=20.0, age_years=115.0, breathing_score=10.0,
+            consciousness_score=10.0, trauma_score=10.0, chief_complaint_tag="TRAUMA_SURGERY"
+        ))
+        self.assertTrue(call_elderly["success"])
+
+        res = main.execute_all(schemas.PipelineRunRequest(pop_size=20, generations=5))
+        enc = jsonable_encoder(res)
+        self.assertEqual(len(enc["ga_result"]["assignments"]), 2)
+
+    def test_empty_ga_direct_call_contract(self):
+        """Directly calling run_ga_dispatcher with 0 patients must return all required keys."""
+        res = p3.run_ga_dispatcher([], sim.AMBULANCES, sim.HOSPITALS)
+        for key in ["assignments", "best_fitness", "min_cost", "generations_history",
+                    "penalty_detail", "hospital_loads", "greedy_comparison", "gene_map"]:
+            self.assertIn(key, res, f"Missing key '{key}' in empty GA result")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

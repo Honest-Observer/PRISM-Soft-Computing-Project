@@ -99,6 +99,19 @@ class RoughSetEngine:
           composite_weight   : float
           if_then_rule       : str
         """
+        # Defensive sanitization
+        try:
+            u_base = float(u_base)
+            if np.isnan(u_base):
+                u_base = 50.0
+        except (ValueError, TypeError):
+            u_base = 50.0
+
+        age_granule = str(age_granule).strip().upper()
+        mental_granule = str(mental_granule).strip().upper()
+        trauma_granule = str(trauma_granule).strip().upper()
+        resp_granule = str(resp_granule).strip().upper()
+
         granule_key = {
             "age_granule": age_granule,
             "mental_granule": mental_granule,
