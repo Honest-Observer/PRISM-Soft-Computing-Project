@@ -78,7 +78,8 @@ def _compute_cost(chromosome_A, chromosome_B, patients, ambulances, hospitals,
 
     # Bed overflow penalty
     for h_idx, hosp in enumerate(hospitals):
-        overflow = max(0, hospital_loads[h_idx] - hosp["open_beds"])
+        open_beds = hosp.get("open_beds", hosp.get("total_beds", 5) - hosp.get("occupied_baseline", 0))
+        overflow = max(0, hospital_loads[h_idx] - open_beds)
         total_cost += PENALTY_BED_OVERFLOW * overflow
 
     return total_cost, hospital_loads
@@ -92,6 +93,8 @@ def _fitness(cost):
 
 def _ox1_crossover(parent_a, parent_b, m_ambulances=18):
     """Order-Preserving (OX1) crossover for permutation arrays."""
+    parent_a = list(parent_a)
+    parent_b = list(parent_b)
     n = len(parent_a)
     if n <= 1:
         return list(parent_a)
@@ -100,29 +103,36 @@ def _ox1_crossover(parent_a, parent_b, m_ambulances=18):
     child[c1:c2+1] = parent_a[c1:c2+1]
     in_child = set(child[c1:c2+1])
     fill = [x for x in parent_b if x not in in_child]
-    if len(fill) < n - (c2 - c1 + 1):
+    needed = n - (c2 - c1 + 1)
+    if len(fill) < needed:
         unused = [a for a in range(m_ambulances) if a not in in_child and a not in fill]
         fill.extend(unused)
     j = 0
     for i in list(range(c2+1, n)) + list(range(0, c1)):
-        child[i] = fill[j]
-        j += 1
+        if j < len(fill):
+            child[i] = fill[j]
+            j += 1
+        else:
+            avail = [a for a in range(m_ambulances) if a not in set(child)]
+            child[i] = avail[0] if avail else (i % m_ambulances)
     return child
 
 
 def _uniform_crossover_b(parent_a, parent_b, rate=0.5):
     """Uniform crossover for hospital assignment arrays."""
+    parent_a = list(parent_a)
+    parent_b = list(parent_b)
     n = len(parent_a)
     mask = np.random.rand(n) < rate
     child = np.where(mask, parent_a, parent_b)
     return child.tolist()
 
 
-def _swap_mutation_a(arr, m_ambulances):
+def _swap_mutation_a(arr, m_ambulances=18):
     """Swap two positions in the ambulance permutation or swap with an idle standby unit."""
     arr = list(arr)
     n = len(arr)
-    if n == 0:
+    if n <= 1:
         return arr
     if np.random.rand() < 0.5 and n < m_ambulances:
         idle = list(set(range(m_ambulances)) - set(arr))
@@ -139,12 +149,14 @@ def _swap_mutation_a(arr, m_ambulances):
 def _capacity_mutation_b(arr, hospitals, hospital_loads):
     """Reassign one gene to the least loaded hospital."""
     arr = list(arr)
-    if len(arr) == 0:
+    if len(arr) == 0 or len(hospitals) == 0:
         return arr
     idx = np.random.randint(len(arr))
     # Pick hospital with most available beds
-    best_h = int(np.argmax([h["open_beds"] - hospital_loads[i]
-                             for i, h in enumerate(hospitals)]))
+    best_h = int(np.argmax([
+        h.get("open_beds", h.get("total_beds", 5) - h.get("occupied_baseline", 0)) - (hospital_loads[i] if i < len(hospital_loads) else 0)
+        for i, h in enumerate(hospitals)
+    ]))
     arr[idx] = best_h
     return arr
 
@@ -183,7 +195,8 @@ def greedy_fcfs_baseline(patients, ambulances, hospitals, traffic_mult=1.0):
         def hosp_score(h_idx):
             h = hospitals[h_idx]
             spec_ok = required in h.get("specialties", [])
-            has_bed = hosp_loads[h_idx] < h["open_beds"]
+            open_beds = h.get("open_beds", h.get("total_beds", 5) - h.get("occupied_baseline", 0))
+            has_bed = hosp_loads[h_idx] < open_beds
             dist = np.sqrt((h["x_km"] - pat["x_km"])**2 + (h["y_km"] - pat["y_km"])**2)
             return dist + (0 if (spec_ok and has_bed) else 999)
 
@@ -206,7 +219,8 @@ def greedy_fcfs_baseline(patients, ambulances, hospitals, traffic_mult=1.0):
 
         if required not in hosp.get("specialties", []):
             specialty_mismatches += 1
-        if hosp_loads[best_hosp] > hosp["open_beds"]:
+        open_beds = hosp.get("open_beds", hosp.get("total_beds", 5) - hosp.get("occupied_baseline", 0))
+        if hosp_loads[best_hosp] > open_beds:
             bed_overflows += 1
 
         total_cost += (pat["composite_weight"] / 100.0) * (1.5 * t_pickup + t_hosp)
@@ -216,25 +230,25 @@ def greedy_fcfs_baseline(patients, ambulances, hospitals, traffic_mult=1.0):
             "ambulance_id": ambulances[nearest_amb]["id"],
             "hospital_id": hosp["id"],
             "hospital_name": hosp["name"],
-            "t_pickup": round(t_pickup, 2),
-            "t_hospital": round(t_hosp, 2),
-            "t_total": t_total,
-            "ktas_final": ktas,
+            "t_pickup": float(round(t_pickup, 2)),
+            "t_hospital": float(round(t_hosp, 2)),
+            "t_total": float(t_total),
+            "ktas_final": int(ktas),
         })
 
     golden_compliance = (
-        round(100.0 * (1 - golden_violations / max(1, len(critical_times))), 1)
+        float(round(100.0 * (1 - golden_violations / max(1, len(critical_times))), 1))
         if critical_times else 100.0
     )
-    avg_critical = round(np.mean(critical_times), 2) if critical_times else 0.0
+    avg_critical = float(round(float(np.mean(critical_times)), 2)) if critical_times else 0.0
 
     return {
         "assignments": assignments,
-        "golden_compliance_pct": golden_compliance,
-        "bed_overflows": bed_overflows,
-        "specialty_mismatches": specialty_mismatches,
-        "avg_critical_time_min": avg_critical,
-        "total_cost": round(total_cost, 2),
+        "golden_compliance_pct": float(golden_compliance),
+        "bed_overflows": int(bed_overflows),
+        "specialty_mismatches": int(specialty_mismatches),
+        "avg_critical_time_min": float(avg_critical),
+        "total_cost": float(round(total_cost, 2)),
     }
 
 
@@ -325,10 +339,10 @@ def run_ga_dispatcher(patients: list, ambulances: list, hospitals: list,
             best_overall_B = list(population[best_idx][1])
 
         generations_history.append({
-            "generation": gen + 1,
-            "best_fitness": round(gen_best_fitness, 4),
-            "mean_fitness": round(gen_mean_fitness, 4),
-            "best_cost": round(gen_best_cost, 2),
+            "generation": int(gen + 1),
+            "best_fitness": float(round(float(gen_best_fitness), 4)),
+            "mean_fitness": float(round(float(gen_mean_fitness), 4)),
+            "best_cost": float(round(float(gen_best_cost), 2)),
         })
 
         # Elitism: keep top n_elite
@@ -395,31 +409,31 @@ def run_ga_dispatcher(patients: list, ambulances: list, hospitals: list,
             specialty_mismatches += 1
 
         assignments.append({
-            "patient_id": pat["call_id"],
-            "ambulance_id": amb["id"],
-            "ambulance_idx": amb_idx,
-            "hospital_id": hosp["id"],
-            "hospital_name": hosp["name"],
-            "hospital_idx": h_idx,
-            "t_pickup": round(t_pickup, 2),
-            "t_hospital": round(t_hosp, 2),
-            "t_total": t_total,
-            "ktas_final": ktas,
-            "specialty_match": spec_ok,
-            "required_specialty": required,
+            "patient_id": str(pat["call_id"]),
+            "ambulance_id": str(amb["id"]),
+            "ambulance_idx": int(amb_idx),
+            "hospital_id": str(hosp["id"]),
+            "hospital_name": str(hosp["name"]),
+            "hospital_idx": int(h_idx),
+            "t_pickup": float(round(t_pickup, 2)),
+            "t_hospital": float(round(t_hosp, 2)),
+            "t_total": float(t_total),
+            "ktas_final": int(ktas),
+            "specialty_match": bool(spec_ok),
+            "required_specialty": str(required),
         })
 
-    bed_overflows = int(sum(max(0, best_loads[h] - hospitals[h]["open_beds"])
+    bed_overflows = int(sum(max(0, best_loads[h] - hospitals[h].get("open_beds", hospitals[h].get("total_beds", 5) - hospitals[h].get("occupied_baseline", 0)))
                             for h in range(H)))
     golden_compliance = (
-        round(100.0 * (1 - golden_violations / max(1, len(critical_times))), 1)
+        float(round(100.0 * (1 - golden_violations / max(1, len(critical_times))), 1))
         if critical_times else 100.0
     )
-    avg_critical = round(np.mean(critical_times), 2) if critical_times else 0.0
+    avg_critical = float(round(float(np.mean(critical_times)), 2)) if critical_times else 0.0
 
     # Build hospital_loads dict for the UI
     hospital_loads = {
-        hospitals[h]["id"]: int(best_loads[h]) for h in range(H)
+        str(hospitals[h]["id"]): int(best_loads[h]) for h in range(H)
     }
 
     # Greedy FCFS baseline for comparison
@@ -427,24 +441,24 @@ def run_ga_dispatcher(patients: list, ambulances: list, hospitals: list,
 
     # Penalty breakdown for best chromosome
     penalty_detail = {
-        "bed_overflows": bed_overflows,
-        "specialty_mismatches": specialty_mismatches,
-        "golden_hour_violations": golden_violations,
-        "avg_critical_time_min": avg_critical,
-        "golden_compliance_pct": golden_compliance,
+        "bed_overflows": int(bed_overflows),
+        "specialty_mismatches": int(specialty_mismatches),
+        "golden_hour_violations": int(golden_violations),
+        "avg_critical_time_min": float(avg_critical),
+        "golden_compliance_pct": float(golden_compliance),
     }
 
     return {
         "assignments": assignments,
-        "best_fitness": round(best_fitness, 4),
-        "min_cost": round(best_cost, 2),
+        "best_fitness": float(round(float(best_fitness), 4)),
+        "min_cost": float(round(float(best_cost), 2)),
         "generations_history": generations_history,
         "penalty_detail": penalty_detail,
         "hospital_loads": hospital_loads,
         "greedy_comparison": greedy,
         "gene_map": {
-            "ambulance_genes": best_overall_A,
-            "hospital_genes": best_overall_B,
+            "ambulance_genes": [int(x) for x in best_overall_A],
+            "hospital_genes": [int(x) for x in best_overall_B],
         },
     }
 

@@ -5,9 +5,12 @@ API checkpoint at '/' and '/health'. No static frontend rendering.
 """
 import uuid
 import os
+import json
 from pathlib import Path
+import numpy as np
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.responses import JSONResponse
 
 from schemas import BystanderCallInput, PresetScenarioRequest, PipelineRunRequest
 from data_loader import load_ktas_dataset
@@ -17,9 +20,53 @@ from phase2_rough_set_engine import RoughSetEngine
 from phase3_ga_dispatcher import run_ga_dispatcher
 from benchmark_engine import run_nn_comparison, run_nurse_comparison
 
+
+def numpy_default(obj):
+    if isinstance(obj, (np.integer, np.int64, np.int32)):
+        return int(obj)
+    if isinstance(obj, (np.floating, np.float64, np.float32)):
+        return float(obj)
+    if isinstance(obj, np.ndarray):
+        return obj.tolist()
+    if isinstance(obj, (np.bool_, bool)):
+        return bool(obj)
+    raise TypeError(f"Object of type {type(obj)} is not JSON serializable")
+
+
+class NumpyJSONResponse(JSONResponse):
+    def render(self, content: any) -> bytes:
+        return json.dumps(
+            content,
+            ensure_ascii=False,
+            allow_nan=False,
+            indent=None,
+            separators=(",", ":"),
+            default=numpy_default,
+        ).encode("utf-8")
+
+
+def to_jsonable(obj):
+    if isinstance(obj, (np.integer, np.int64, np.int32)):
+        return int(obj)
+    if isinstance(obj, (np.floating, np.float64, np.float32)):
+        return float(obj)
+    if isinstance(obj, (np.bool_,)):
+        return bool(obj)
+    if isinstance(obj, np.ndarray):
+        return [to_jsonable(x) for x in obj]
+    if isinstance(obj, dict):
+        return {
+            (str(k) if not isinstance(k, (int, float, str, bool, type(None))) else k): to_jsonable(v)
+            for k, v in obj.items()
+        }
+    if isinstance(obj, (list, tuple, set)):
+        return [to_jsonable(x) for x in obj]
+    return obj
+
+
 # ─── App initialization ────────────────────────────────────────────────────────
 
-app = FastAPI(title="PRISM-SC API", version="1.0.0")
+app = FastAPI(title="PRISM-SC API", version="1.0.0", default_response_class=NumpyJSONResponse)
 
 app.add_middleware(
     CORSMiddleware,
@@ -79,12 +126,12 @@ def _build_patient_for_ga(call: dict) -> dict:
     p2 = call["phase2_result"]
     p1 = call["phase1_result"]
     return {
-        "call_id": call["call_id"],
-        "x_km": call["x_km"],
-        "y_km": call["y_km"],
-        "ktas_final": p2["ktas_final"],
-        "composite_weight": p2["composite_weight"],
-        "required_specialty": p1["required_specialty"],
+        "call_id": str(call["call_id"]),
+        "x_km": float(call["x_km"]),
+        "y_km": float(call["y_km"]),
+        "ktas_final": int(p2["ktas_final"]),
+        "composite_weight": float(p2["composite_weight"]),
+        "required_specialty": str(p1["required_specialty"]),
     }
 
 
@@ -204,15 +251,15 @@ health_check = health
 
 @app.get("/api/system-status")
 def system_status():
-    return {
+    return to_jsonable({
         "dataset_source": DATASET_SOURCE,
-        "dataset_records": len(df_granules),
+        "dataset_records": int(len(df_granules)),
         "rough_set_metrics": rs_metrics,
         "hospitals": current_hospitals,
         "ambulances": current_ambulances,
         "staged_calls": staged_calls,
-        "traffic_multiplier": _traffic_multiplier,
-    }
+        "traffic_multiplier": float(_traffic_multiplier),
+    })
 
 
 @app.post("/api/calls/stage")
@@ -220,36 +267,36 @@ def stage_call(body: BystanderCallInput):
     call_id = body.call_id or f"C-{uuid.uuid4().hex[:6].upper()}"
     lat, lng = km_to_lat_lng(body.x_km, body.y_km)
     new_call = {
-        "call_id": call_id,
+        "call_id": str(call_id),
         "location_name": f"Delhi Sector ({body.x_km}km, {body.y_km}km)",
-        "x_km": body.x_km,
-        "y_km": body.y_km,
-        "lat": lat,
-        "lng": lng,
-        "age_years": body.age_years,
-        "breathing_score": body.breathing_score,
-        "consciousness_score": body.consciousness_score,
-        "trauma_score": body.trauma_score,
-        "chief_complaint_tag": body.chief_complaint_tag,
+        "x_km": float(body.x_km),
+        "y_km": float(body.y_km),
+        "lat": float(lat),
+        "lng": float(lng),
+        "age_years": float(body.age_years),
+        "breathing_score": float(body.breathing_score),
+        "consciousness_score": float(body.consciousness_score),
+        "trauma_score": float(body.trauma_score),
+        "chief_complaint_tag": str(body.chief_complaint_tag),
         "status": "STAGED",
         "phase1_result": None,
         "phase2_result": None,
         "phase3_result": None,
     }
     staged_calls.append(new_call)
-    return {"success": True, "call": new_call, "staged_calls": staged_calls}
+    return to_jsonable({"success": True, "call": new_call, "staged_calls": staged_calls})
 
 
 @app.post("/api/calls/preset")
 def stage_preset(body: PresetScenarioRequest):
+    _reset_city()
     if body.scenario == "clear":
-        _reset_city()
-        return {"success": True, "staged_count": 0, "calls": []}
+        return to_jsonable({"success": True, "staged_count": 0, "calls": []})
     calls = build_scenario_calls(body.scenario)
     if not calls:
         raise HTTPException(400, f"Unknown scenario: {body.scenario}")
     staged_calls.extend(calls)
-    return {"success": True, "staged_count": len(calls), "calls": staged_calls}
+    return to_jsonable({"success": True, "staged_count": len(calls), "calls": staged_calls})
 
 
 @app.delete("/api/calls/{call_id}")
@@ -260,12 +307,12 @@ def remove_call(call_id: str):
     if len(staged_calls) == before:
         raise HTTPException(404, "Call not found")
     _recalculate_city_allocations()
-    return {
+    return to_jsonable({
         "success": True,
         "calls": staged_calls,
         "hospitals": current_hospitals,
         "ambulances": current_ambulances,
-    }
+    })
 
 
 @app.post("/api/calls/reset")
@@ -273,143 +320,163 @@ def reset_board():
     _reset_city()
     global _benchmark_cache
     _benchmark_cache = {}
-    return {
+    return to_jsonable({
         "success": True,
         "calls": staged_calls,
         "hospitals": current_hospitals,
         "ambulances": current_ambulances,
-    }
+    })
 
 
 @app.post("/api/pipeline/run-phase1")
 def run_phase1():
     """Execute Phase 1 (Mamdani FIS) on all staged calls."""
-    if not staged_calls:
-        return {"success": True, "updated_calls": [], "calls": []}
+    try:
+        if not staged_calls:
+            return to_jsonable({"success": True, "updated_calls": [], "calls": []})
 
-    updated = []
-    for call in staged_calls:
-        _compute_phase1_for_call(call)
-        call["phase2_result"] = None
-        call["phase3_result"] = None
-        updated.append(call["call_id"])
+        updated = []
+        for call in staged_calls:
+            _compute_phase1_for_call(call)
+            call["phase2_result"] = None
+            call["phase3_result"] = None
+            updated.append(call["call_id"])
 
-    _recalculate_city_allocations()
-    return {
-        "success": True,
-        "updated_calls": updated,
-        "calls": staged_calls,
-        "hospitals": current_hospitals,
-        "ambulances": current_ambulances,
-    }
+        _recalculate_city_allocations()
+        return to_jsonable({
+            "success": True,
+            "updated_calls": updated,
+            "calls": staged_calls,
+            "hospitals": current_hospitals,
+            "ambulances": current_ambulances,
+        })
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Phase 1 Mamdani FIS error: {str(e)}")
 
 
 @app.post("/api/pipeline/run-phase2")
 def run_phase2():
     """Execute Phase 2 (Rough Set) on all calls."""
-    if not staged_calls:
-        return {"success": True, "updated_calls": [], "calls": []}
+    try:
+        if not staged_calls:
+            return to_jsonable({"success": True, "updated_calls": [], "calls": []})
 
-    updated = []
-    for call in staged_calls:
-        _compute_phase2_for_call(call)
-        call["phase3_result"] = None
-        updated.append(call["call_id"])
+        updated = []
+        for call in staged_calls:
+            _compute_phase2_for_call(call)
+            call["phase3_result"] = None
+            updated.append(call["call_id"])
 
-    _recalculate_city_allocations()
-    return {
-        "success": True,
-        "updated_calls": updated,
-        "calls": staged_calls,
-        "hospitals": current_hospitals,
-        "ambulances": current_ambulances,
-    }
+        _recalculate_city_allocations()
+        return to_jsonable({
+            "success": True,
+            "updated_calls": updated,
+            "calls": staged_calls,
+            "hospitals": current_hospitals,
+            "ambulances": current_ambulances,
+        })
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Phase 2 Rough Set error: {str(e)}")
 
 
 @app.post("/api/pipeline/run-phase3")
 def run_phase3(body: PipelineRunRequest = PipelineRunRequest()):
     """Execute Phase 3 (Genetic Algorithm) on all triaged calls."""
-    global _traffic_multiplier
-    _traffic_multiplier = body.traffic_multiplier
+    try:
+        global _traffic_multiplier
+        _traffic_multiplier = float(body.traffic_multiplier)
 
-    if not staged_calls:
-        return {
+        if not staged_calls:
+            return to_jsonable({
+                "success": True,
+                "ga_result": None,
+                "hospitals": current_hospitals,
+                "ambulances": current_ambulances,
+                "calls": [],
+            })
+
+        # Ensure all calls have Phase 1 and 2 completed
+        for call in staged_calls:
+            if not call.get("phase2_result"):
+                _compute_phase2_for_call(call)
+
+        # Cleanly reset ambulances and hospital new allocations before GA
+        for a in current_ambulances:
+            a["status"] = "IDLE"
+            a.pop("patient_id", None)
+            a.pop("hospital_id", None)
+        for h in current_hospitals:
+            h["new_ga_assigned"] = 0
+
+        triaged = _get_triaged_patients()
+        patients = [_build_patient_for_ga(c) for c in triaged]
+
+        result = run_ga_dispatcher(
+            patients=patients,
+            ambulances=current_ambulances,
+            hospitals=current_hospitals,
+            traffic_mult=body.traffic_multiplier,
+            pop_size=body.pop_size,
+            generations=body.generations,
+            crossover_rate=body.crossover_rate,
+            mutation_rate=body.mutation_rate,
+        )
+
+        # Update hospital open_beds and ambulance statuses
+        for h in current_hospitals:
+            assigned = result["hospital_loads"].get(h["id"], 0)
+            h["new_ga_assigned"] = int(assigned)
+
+        for asgn in result["assignments"]:
+            for a in current_ambulances:
+                if a["id"] == asgn["ambulance_id"]:
+                    a["status"] = "DISPATCHED"
+                    a["patient_id"] = asgn["patient_id"]
+                    a["hospital_id"] = asgn["hospital_id"]
+
+        # Attach assignment to each call
+        for asgn in result["assignments"]:
+            call = _get_call(asgn["patient_id"])
+            if call:
+                call["phase3_result"] = asgn
+                call["status"] = "PHASE3_DISPATCHED"
+
+        return to_jsonable({
             "success": True,
-            "ga_result": None,
+            "ga_result": result,
             "hospitals": current_hospitals,
             "ambulances": current_ambulances,
-            "calls": [],
-        }
-
-    # Ensure all calls have Phase 1 and 2 completed
-    for call in staged_calls:
-        if not call.get("phase2_result"):
-            _compute_phase2_for_call(call)
-
-    # Cleanly reset ambulances and hospital new allocations before GA
-    for a in current_ambulances:
-        a["status"] = "IDLE"
-        a.pop("patient_id", None)
-        a.pop("hospital_id", None)
-    for h in current_hospitals:
-        h["new_ga_assigned"] = 0
-
-    triaged = _get_triaged_patients()
-    patients = [_build_patient_for_ga(c) for c in triaged]
-
-    result = run_ga_dispatcher(
-        patients=patients,
-        ambulances=current_ambulances,
-        hospitals=current_hospitals,
-        traffic_mult=body.traffic_multiplier,
-        pop_size=body.pop_size,
-        generations=body.generations,
-        crossover_rate=body.crossover_rate,
-        mutation_rate=body.mutation_rate,
-    )
-
-    # Update hospital open_beds and ambulance statuses
-    for h in current_hospitals:
-        assigned = result["hospital_loads"].get(h["id"], 0)
-        h["new_ga_assigned"] = assigned
-
-    for asgn in result["assignments"]:
-        for a in current_ambulances:
-            if a["id"] == asgn["ambulance_id"]:
-                a["status"] = "DISPATCHED"
-                a["patient_id"] = asgn["patient_id"]
-                a["hospital_id"] = asgn["hospital_id"]
-
-    # Attach assignment to each call
-    for asgn in result["assignments"]:
-        call = _get_call(asgn["patient_id"])
-        if call:
-            call["phase3_result"] = asgn
-            call["status"] = "PHASE3_DISPATCHED"
-
-    return {
-        "success": True,
-        "ga_result": result,
-        "hospitals": current_hospitals,
-        "ambulances": current_ambulances,
-        "calls": staged_calls,
-    }
+            "calls": staged_calls,
+        })
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Phase 3 GA Dispatcher error: {str(e)}")
 
 
 @app.post("/api/pipeline/execute-all")
 def execute_all(body: PipelineRunRequest = PipelineRunRequest()):
     """Convenience: runs Phase 1 → Phase 2 → Phase 3 in sequence."""
-    if not staged_calls:
-        return {
-            "success": True,
-            "ga_result": None,
-            "hospitals": current_hospitals,
-            "ambulances": current_ambulances,
-            "calls": [],
-        }
-    run_phase1()
-    run_phase2()
-    return run_phase3(body)
+    try:
+        if not staged_calls:
+            return to_jsonable({
+                "success": True,
+                "ga_result": None,
+                "hospitals": current_hospitals,
+                "ambulances": current_ambulances,
+                "calls": [],
+            })
+        run_phase1()
+        run_phase2()
+        return run_phase3(body)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Pipeline execution error: {str(e)}")
 
 
 @app.get("/api/benchmarks/viva-suite")
@@ -417,7 +484,7 @@ def viva_benchmarks():
     """Runs (and caches) all three Tab 3 experiments."""
     global _benchmark_cache
     if _benchmark_cache:
-        return _benchmark_cache
+        return to_jsonable(_benchmark_cache)
 
     nn_result = run_nn_comparison(df_granules, rough_engine)
     nurse_result = run_nurse_comparison(df_granules, rough_engine)
@@ -441,4 +508,4 @@ def viva_benchmarks():
         "ga_vs_greedy": ga_vs_greedy,
         "dataset_records_evaluated": len(df_granules),
     }
-    return _benchmark_cache
+    return to_jsonable(_benchmark_cache)

@@ -143,24 +143,24 @@ class RoughSetEngine:
             relaxed_attribute = "all_attributes_fallback"
 
         ktas_vals = self.df.loc[indices, "KTAS_expert"].values
-        total = len(ktas_vals)
+        total = int(len(ktas_vals))
         class_distribution = {}
         rough_memberships = {}
         for k in range(1, 6):
             count = int(np.sum(ktas_vals == k))
-            class_distribution[k] = count
-            rough_memberships[k] = round(count / total, 4)
+            class_distribution[int(k)] = int(count)
+            rough_memberships[int(k)] = float(round(count / total, 4)) if total > 0 else 0.0
 
         # Step 4: VPRS Lower Approximation (β = 0.75)
-        lower_classes = [k for k, mu in rough_memberships.items() if mu >= BETA]
-        upper_classes = [k for k, mu in rough_memberships.items() if mu >= 0.10]
-        max_mu = max(rough_memberships.values())
+        lower_classes = [int(k) for k, mu in rough_memberships.items() if mu >= BETA]
+        upper_classes = [int(k) for k, mu in rough_memberships.items() if mu >= 0.10]
+        max_mu = float(max(rough_memberships.values()))
 
         # Step 5: Classification decision
         if lower_classes:
             # Lower Approximation: certain classification
-            ktas_final = lower_classes[np.argmax([rough_memberships[k]
-                                                   for k in lower_classes])]
+            best_idx = int(np.argmax([rough_memberships[k] for k in lower_classes]))
+            ktas_final = int(lower_classes[best_idx])
             region_type = "LOWER_APPROX"
             resolution_reason = (
                 f"VPRS Lower Approximation: {rough_memberships[ktas_final]*100:.1f}% "
@@ -172,8 +172,8 @@ class RoughSetEngine:
             region_type = "BOUNDARY_REGION"
             if not upper_classes:
                 upper_classes = list(range(1, 6))
-            k_worst = min(upper_classes)   # most urgent plausible class
-            k_modal = min(rough_memberships, key=lambda k: -rough_memberships[k])
+            k_worst = int(min(upper_classes))   # most urgent plausible class
+            k_modal = int(min(rough_memberships, key=lambda k: -rough_memberships[k]))
 
             if u_base >= BOUNDARY_THRESHOLD:
                 ktas_final = k_worst
@@ -192,8 +192,8 @@ class RoughSetEngine:
                 )
 
         # Step 6: Composite priority weight for Phase 3
-        composite_weight = round(
-            0.60 * u_base + 0.40 * (100 - 20 * (ktas_final - 1)), 2)
+        composite_weight = float(round(
+            0.60 * float(u_base) + 0.40 * (100 - 20 * (ktas_final - 1)), 2))
 
         # Step 7: Human-readable IF-THEN rule
         rule_str = (
@@ -205,16 +205,16 @@ class RoughSetEngine:
 
         return {
             "granule_key": granule_key,
-            "matched_count": total,
+            "matched_count": int(total),
             "relaxed_attribute": relaxed_attribute,
-            "class_distribution": class_distribution,
-            "rough_memberships": rough_memberships,
+            "class_distribution": {int(k): int(v) for k, v in class_distribution.items()},
+            "rough_memberships": {int(k): float(v) for k, v in rough_memberships.items()},
             "region_type": region_type,
-            "lower_classes": lower_classes,
-            "upper_classes": upper_classes,
-            "ktas_final": ktas_final,
+            "lower_classes": [int(x) for x in lower_classes],
+            "upper_classes": [int(x) for x in upper_classes],
+            "ktas_final": int(ktas_final),
             "resolution_reason": resolution_reason,
-            "composite_weight": composite_weight,
+            "composite_weight": float(composite_weight),
             "if_then_rule": rule_str,
         }
 
@@ -224,9 +224,9 @@ class RoughSetEngine:
         weights σ_c for the system status endpoint.
         """
         return {
-            "dependency_degree": round(self.full_dependency, 4),
-            "attribute_significance": self.attr_significance,
-            "total_records": len(self.df),
-            "n_granules": len(self._granule_map),
+            "dependency_degree": float(round(self.full_dependency, 4)),
+            "attribute_significance": {str(k): float(v) for k, v in self.attr_significance.items()},
+            "total_records": int(len(self.df)),
+            "n_granules": int(len(self._granule_map)),
         }
 

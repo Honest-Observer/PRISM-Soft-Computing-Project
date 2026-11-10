@@ -55,8 +55,14 @@ export default function App() {
 
   const handleStagePreset = async (scenario) => {
     try {
-      await stagePresetScenario(scenario);
+      const res = await stagePresetScenario(scenario);
+      setGaResult(null);
       await loadStatus();
+      if (res.calls && res.calls.length > 0) {
+        setSelectedCallId(res.calls[0].call_id);
+      } else {
+        setSelectedCallId(null);
+      }
     } catch (err) {
       alert(`Error loading preset: ${err.message}`);
     }
