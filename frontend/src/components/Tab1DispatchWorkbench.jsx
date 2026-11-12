@@ -192,7 +192,6 @@ export default function Tab1DispatchWorkbench({
               onChange={(e) => {
                 if (e.target.value) {
                   onStagePreset(e.target.value);
-                  e.target.value = '';
                 }
               }}
               className="field"
