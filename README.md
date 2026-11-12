@@ -21,42 +21,42 @@ Furthermore, panicked bystanders can only provide 3 to 4 imprecise, qualitative 
 
 PRISM-SC chains three complementary Soft Computing paradigms, where each pillar resolves a **distinct, mathematically orthogonal uncertainty**:
 
-```text
-+-----------------------------------------------------------------------------+
+```
++─────────────────────────────────────────────────────────────────────────────+
 |                                911 CALL INTAKE                              |
 |           4 Observable Pre-Hospital Cues: Age, Resp, Mental, Trauma         |
-+--------------------------------------┬--------------------------------------+
-                                       |
-                                       v
-+-----------------------------------------------------------------------------+
++──────────────────────────────────────┬──────────────────────────────────────+
+                                       │
+                                       ▼
++─────────────────────────────────────────────────────────────────────────────+
 | PHASE 1: MAMDANI FUZZY INFERENCE SYSTEM (Handling Linguistic Vagueness)     |
-| - Fuzzification: Piecewise linear triangular & trapezoidal curves           |
-| - 27-Rule Mamdani Matrix with Min T-Norm firing strength                    |
-| - Demographic Escalation: Shift for Pediatric / Elderly vulnerabilities     |
-| - Max S-Norm Aggregation & Centroid of Area (COA) Defuzzification           |
-| OUTPUT: Continuous Base Urgency Score U_base in [0, 100]                   |
-+--------------------------------------┬--------------------------------------+
-                                       |
-                                       v
-+-----------------------------------------------------------------------------+
+| • Fuzzification: Piecewise linear triangular & trapezoidal curves           |
+| • 27-Rule Mamdani Matrix with Min T-Norm firing strength                    |
+| • Demographic Escalation: Shift for Pediatric / Elderly vulnerabilities     |
+| • Max S-Norm Aggregation & Centroid of Area (COA) Defuzzification          |
+| ➔ OUTPUT: Continuous Base Urgency Score U_base ∈ [0, 100]                   |
++──────────────────────────────────────┬──────────────────────────────────────+
+                                       │
+                                       ▼
++─────────────────────────────────────────────────────────────────────────────+
 | PHASE 2: PAWLAK & VPRS ROUGH SET ENGINE (Handling Incomplete Information)   |
-| - Indiscernibility Relation IND(C_obs) partitions 1,267 KTAS ER records    |
-| - Computes Rough Membership mu_Rough(x, D_k) for KTAS tiers 1 to 5         |
-| - Lower Approximation (beta = 0.75): Deterministic triage classification   |
-| - Boundary Region: Hidden vitals caused historical split                   |
-|   Fuzzy Tie-Breaker: U_base >= 70.0 escalates to worst plausible class     |
-| OUTPUT: KTAS_final in {1,2,3,4,5} & Priority Weight W_p in [0, 100]         |
-+--------------------------------------┬--------------------------------------+
-                                       |
-                                       v
-+-----------------------------------------------------------------------------+
+| • Indiscernibility Relation IND(C_obs) partitions 1,267 KTAS ER records    |
+| • Computes Rough Membership μ_Rough(x, D_k) for KTAS tiers 1 to 5          |
+| • Lower Approximation (β = 0.75): Deterministic triage classification       |
+| • Boundary Region: Hidden vitals caused historical split                   |
+|   ➔ Fuzzy Tie-Breaker: U_base ≥ 70.0 escalates to worst plausible class     |
+| ➔ OUTPUT: KTAS_final ∈ {1,2,3,4,5} & Priority Weight W_p ∈ [0, 100]         |
++──────────────────────────────────────┬──────────────────────────────────────+
+                                       │
+                                       ▼
++─────────────────────────────────────────────────────────────────────────────+
 | PHASE 3: CONSTRAINED ELITIST GENETIC ALGORITHM (Spatial Optimization)       |
-| - Chromosome: Permutation A (Ambulance IDs) + Array B (Hospital IDs)       |
-| - Zero Ambulance Double-Booking guaranteed via OX1 Crossover                |
-| - Hard Penalty Fitness: Bed Overflows (5000), Specialty Mismatches (1500)   |
-| - Monotonic Convergence via 5% Elitism across 60 generations                |
-| OUTPUT: Optimal City-Wide Dispatch Manifest (Ambulance -> Patient -> Hosp) |
-+-----------------------------------------------------------------------------+
+| • Chromosome: Permutation A (Ambulance IDs) + Array B (Hospital IDs)       |
+| • Zero Ambulance Double-Booking guaranteed via OX1 Crossover                |
+| • Hard Penalty Fitness: Bed Overflows (5000), Specialty Mismatches (1500)   |
+| • Monotonic Convergence via 5% Elitism across 60 generations                |
+| ➔ OUTPUT: Optimal City-Wide Dispatch Manifest (Ambulance ➔ Patient ➔ Hosp)  |
++─────────────────────────────────────────────────────────────────────────────+
 ```
 
 ---
@@ -68,33 +68,32 @@ PRISM-SC chains three complementary Soft Computing paradigms, where each pillar 
 **Triangular Membership Function**
 
 $$
-\operatorname{trimf}(x;a,b,c)=
-\max\left(0,\min\left(
+\mathrm{trimf}(x;a,b,c)=
+\max(0,\min(
 \frac{x-a}{b-a},
 \frac{c-x}{c-b}
-\right)\right)
+))
 $$
 
 **Trapezoidal Membership Function**
 
 $$
-\operatorname{trapmf}(x;a,b,c,d)=
-\max\left(0,\min\left(
+\mathrm{trapmf}(x;a,b,c,d)=
+\max(0,\min(
 \frac{x-a}{b-a},
 1,
 \frac{d-x}{d-c}
-\right)\right)
+))
 $$
 
 **Rule Firing Strength (Min T-Norm)**
 
 $$
-\alpha_r =
-\min\left(
+\alpha_r=\min(
 \mu_{\mathrm{resp},i},
 \mu_{\mathrm{mental},j},
 \mu_{\mathrm{trauma},k}
-\right)
+)
 $$
 
 **Aggregation (Max S-Norm)**
@@ -102,12 +101,7 @@ $$
 $$
 \mu_{\mathrm{agg}}(u)=
 \max_{r=1,\ldots,27}
-\left[
-\min\left(
-\alpha_r,
-\mu_{\mathrm{cons},r}(u)
-\right)
-\right]
+\min(\alpha_r,\mu_{\mathrm{cons},r}(u))
 $$
 
 **Centroid Defuzzification (COA)**
@@ -115,13 +109,13 @@ $$
 $$
 U_{\mathrm{base}}=
 \frac{
-\displaystyle\sum_{m=0}^{200}u_m\mu_{\mathrm{agg}}(u_m)
+\sum_{m=0}^{200}u_m\mu_{\mathrm{agg}}(u_m)
 }{
-\displaystyle\sum_{m=0}^{200}\mu_{\mathrm{agg}}(u_m)
+\sum_{m=0}^{200}\mu_{\mathrm{agg}}(u_m)
 }
 $$
 
-**Output:** Base urgency score `U_base ∈ [0, 100]`.
+**Output:** Base urgency score `U_base` in `[0, 100]`.
 
 ---
 
@@ -130,12 +124,9 @@ $$
 **Indiscernibility Relation**
 
 $$
-\operatorname{IND}(C_{\mathrm{obs}})=
-\left\{
-(x,y)\in U\times U
-\mid
-\forall c\in C_{\mathrm{obs}},\ c(x)=c(y)
-\right\}
+\mathrm{IND}(C_{\mathrm{obs}})=
+\{(x,y)\in U\times U:
+\forall c\in C_{\mathrm{obs}},\ c(x)=c(y)\}
 $$
 
 **Rough Membership Degree**
@@ -143,9 +134,9 @@ $$
 $$
 \mu_{\mathrm{Rough}}(x,D_k)=
 \frac{
-\left|[x]_{C_{\mathrm{obs}}}\cap D_k\right|
+|[x]_{C_{\mathrm{obs}}}\cap D_k|
 }{
-\left|[x]_{C_{\mathrm{obs}}}\right|
+|[x]_{C_{\mathrm{obs}}}|
 }
 $$
 
@@ -154,11 +145,8 @@ $$
 $$
 \underline{R}_{\beta}(D_k)=
 \bigcup
-\left\{
-[x]_{C_{\mathrm{obs}}}
-\mid
-\mu_{\mathrm{Rough}}(x,D_k)\geq0.75
-\right\}
+\{[x]_{C_{\mathrm{obs}}}:
+\mu_{\mathrm{Rough}}(x,D_k)\geq0.75\}
 $$
 
 **Boundary Region Resolution**
@@ -174,10 +162,8 @@ Then:
 $$
 KTAS_{\mathrm{final}}=
 \begin{cases}
-\min(K_{\mathrm{plausible}}),
-& U_{\mathrm{base}}\geq70 \\[6pt]
-\displaystyle\arg\max_k\mu_{\mathrm{Rough}}(x,D_k),
-& U_{\mathrm{base}}<70
+\min(K_{\mathrm{plausible}}), & U_{\mathrm{base}}\geq70\\
+\arg\max_k\mu_{\mathrm{Rough}}(x,D_k), & U_{\mathrm{base}}<70
 \end{cases}
 $$
 
@@ -185,14 +171,11 @@ $$
 
 $$
 W_p=
-0.60U_{\mathrm{base}}
-+
-0.40\left(
-100-20(KTAS_{\mathrm{final}}-1)
-\right)
+0.60U_{\mathrm{base}}+
+0.40(100-20(KTAS_{\mathrm{final}}-1))
 $$
 
-**Output:** Final KTAS tier (1–5) and priority weight `W_p ∈ [0, 100]`.
+**Output:** Final KTAS tier (1–5) and priority weight `W_p` in `[0, 100]`.
 
 ---
 
@@ -204,17 +187,10 @@ $$
 J(C)=
 \sum_{p=1}^{N}
 \frac{W_p}{100}
-\left(
-1.5T_{\mathrm{pickup}}(p)
-+
-T_{\mathrm{hospital}}(p)
-\right)
-+
-P_{\mathrm{bed}}(C)
-+
-P_{\mathrm{spec}}(C)
-+
-P_{\mathrm{golden}}(C)
+(1.5T_{\mathrm{pickup}}(p)+T_{\mathrm{hospital}}(p))
++P_{\mathrm{bed}}(C)
++P_{\mathrm{spec}}(C)
++P_{\mathrm{golden}}(C)
 $$
 
 **Hospital Bed Penalty**
@@ -222,12 +198,7 @@ $$
 $$
 P_{\mathrm{bed}}(C)=
 \sum_{h=1}^{H}
-5000\max\left(
-0,
-\operatorname{Load}(h)
--
-\operatorname{Beds}_{\mathrm{avail}}(h)
-\right)
+5000\max(0,\mathrm{Load}(h)-\mathrm{Beds}_{\mathrm{avail}}(h))
 $$
 
 **Specialty Mismatch Penalty**
@@ -235,7 +206,7 @@ $$
 $$
 P_{\mathrm{spec}}(C)=
 1500\times
-(\text{number of specialty mismatches})
+(\mathrm{number\ of\ specialty\ mismatches})
 $$
 
 The penalty is doubled for KTAS 1–2 patients.
@@ -252,8 +223,7 @@ Applied to critical patients exceeding the 45-minute threshold.
 **Normalized Fitness**
 
 $$
-\operatorname{Fitness}(C)=
-\frac{10000}{100+J(C)}
+\mathrm{Fitness}(C)=\frac{10000}{100+J(C)}
 $$
 
 **Output:** Optimized ambulance–patient–hospital assignments.
@@ -262,7 +232,7 @@ $$
 
 ## 4. Running Through Terminal
 
-Open two terminal windows.
+Open two terminal windows:
 
 ### Terminal 1 — Backend (FastAPI & Soft Computing Engines)
 
@@ -271,7 +241,7 @@ cd prism-sc/backend
 python -m uvicorn main:app --reload --port 8000
 ```
 
-Backend API will be running at `http://localhost:8000`.
+Backend API will be running on `http://localhost:8000`.
 
 ### Terminal 2 — Frontend (React Vite Workbench)
 
@@ -291,7 +261,7 @@ Open your browser at `http://localhost:5173`.
 ### Step 1: Deploy Backend on Render
 
 1. Push this repository to GitHub.
-2. Go to [Render Dashboard](https://dashboard.render.com/) and click **New + → Web Service**.
+2. Go to [Render Dashboard](https://dashboard.render.com/) and click **New +** → **Web Service**.
 3. Select your GitHub repository.
 4. Fill in the service configuration:
    - **Name:** `prism-sc-backend`
@@ -303,15 +273,15 @@ Open your browser at `http://localhost:5173`.
 
 ### Step 2: Deploy Frontend on Vercel
 
-1. Go to [Vercel Dashboard](https://vercel.com/) and click **Add New... → Project**.
+1. Go to [Vercel Dashboard](https://vercel.com/) and click **Add New...** → **Project**.
 2. Import your GitHub repository.
 3. Configure the project settings:
-   - **Root Directory:** Set to `frontend` (or leave default if using root `vercel.json`).
+   - **Root Directory:** Edit and set to `frontend` (or leave default if using root `vercel.json`).
    - **Framework Preset:** `Vite`
 4. Expand **Environment Variables** and add:
    - **Key:** `VITE_API_URL`
    - **Value:** `https://prism-sc-backend.onrender.com` (your Render URL from Step 1)
-5. Click **Deploy**. Vercel will build and provide your live production URL (e.g. `https://prism-sc.vercel.app`).
+5. Click **Deploy**. Vercel will build and give you your live production URL (e.g. `https://prism-sc.vercel.app`)!
 
 ---
 
@@ -320,11 +290,11 @@ Open your browser at `http://localhost:5173`.
 | Question | Examiner's Focus | Your Mathematical & Engineering Defense |
 |---|---|---|
 | **Q1** | Why both Fuzzy Logic AND Rough Sets? Aren't both for uncertainty? | Fuzzy Logic and Rough Sets handle **mathematically orthogonal** uncertainties. Fuzzy Logic models **linguistic vagueness** in continuous human observations. Rough Sets model **indiscernibility and coarseness** caused by missing attributes (16+ unobserved clinical vitals). Neither can substitute the other. |
-| **Q2** | Why not train an MLP Neural Network? | An MLP trained with median imputation on 13 missing features fabricates "normal" vitals for critical patients, causing dangerous **under-triage**. Rough Sets provide human-auditable IF-THEN rules, whereas an MLP is an opaque black box. |
-| **Q3** | Why Mamdani instead of Takagi-Sugeno? | Takagi-Sugeno uses functional consequents. In medical dispatch, clinical tiers are linguistic (Non-Urgent to Critical Resus). Mamdani maintains interpretability in both antecedents and consequents. |
-| **Q4** | Why Centroid of Area (COA) Defuzzification? | Mean-of-Maximum (MoM) only checks the highest peak. Centroid of Area integrates over the entire aggregated output for smoother urgency transitions. |
-| **Q5** | Why VPRS (β = 0.75) instead of strict Pawlak? | Strict Pawlak Rough Sets can place an entire granule in the Boundary Region when records are inconsistent. VPRS with `β = 0.75` allows a defined degree of inconsistency while retaining a threshold for classification. |
-| **Q6** | How does the GA prevent duplicate ambulance assignments? | Array `A` is encoded as a duplicate-free permutation subset of available ambulance IDs. Order-Preserving Crossover (OX1) and Swap Mutation preserve uniqueness, preventing ambulance double-booking. |
+| **Q2** | Why not train an MLP Neural Network? | An MLP trained with median imputation on 13 missing features fabricates "normal" vitals for critical patients, causing dangerous **under-triage** (proven live in Tab 3). Furthermore, Rough Sets output 100% human-auditable IF-THEN rules, whereas an MLP is an opaque black box. |
+| **Q3** | Why Mamdani instead of Takagi-Sugeno? | Takagi-Sugeno uses linear equations in the consequent, designed for closed-loop PID control. In medical dispatch, clinical tiers are linguistic (Non-Urgent to Critical Resus). Mamdani maintains interpretability in both antecedents and consequents. |
+| **Q4** | Why Centroid of Area (COA) Defuzzification? | Mean-of-Maximum (MoM) only checks the single highest peak, causing sudden discontinuous jumps when symptom sliders change slightly. Centroid of Area integrates over the entire polygon for smooth monotonic urgency transitions. |
+| **Q5** | Why VPRS ($\beta = 0.75$) instead of strict Pawlak? | In strict Pawlak Rough Sets, a single noisy recording out of 50 patients drops the entire granule into the Boundary Region. Ziarko's VPRS with $\beta = 0.75$ absorbs clinical recording noise while retaining statistical rigor. |
+| **Q6** | How does the GA prevent duplicate ambulance assignments? | Structural chromosome constraint: array $A$ is encoded as a duplicate-free permutation subset of available ambulance IDs. Order-Preserving Crossover (OX1) and Swap Mutation preserve uniqueness, making double-booking mathematically impossible. |
 
 ---
 
