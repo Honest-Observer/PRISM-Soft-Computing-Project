@@ -1,307 +1,198 @@
-# PRISM-SC: Pre-Hospital Rough-Fuzzy Inference & Spatial Metaheuristic Command System
+# PRISM-SC
+### Pre-Hospital Rough-Fuzzy Inference & Spatial Metaheuristic Command System
 
-**An Academic White-Box Soft Computing Framework for Information-Sparse 911 Emergency Dispatch & City-Wide Ambulance Routing**
+<p align="center">
+  <strong>An intelligent emergency triage and ambulance dispatch system powered by Soft Computing.</strong>
+</p>
+
+<p align="center">
+  <a href="https://prism-ten-brown.vercel.app/">
+    <img src="https://img.shields.io/badge/LIVE_DEMO-Visit_PRISM--SC-16A085?style=for-the-badge" alt="Live Demo">
+  </a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB">
+  <img src="https://img.shields.io/badge/Vite-646CFF?style=flat&logo=vite&logoColor=white">
+  <img src="https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=flat&logo=tailwindcss&logoColor=white">
+  <img src="https://img.shields.io/badge/Python-3776AB?style=flat&logo=python&logoColor=white">
+  <img src="https://img.shields.io/badge/FastAPI-009688?style=flat&logo=fastapi&logoColor=white">
+</p>
 
 ---
 
-## 1. Problem Statement & The Telemetry Paradox
+## The Problem
 
-When a mass casualty incident or medical emergency occurs, 911 dispatchers must assign an ambulance and reserve a specialized hospital bed within a **30-to-45-second phone call**. Standard clinical triage frameworks—such as the **Korean Triage and Acuity Scale (KTAS)**—rely on 17 to 24 hospital-grade measurements (SpO₂, systolic/diastolic blood pressure, pulse rate, body temperature) recorded only *after* paramedics reach the patient or after emergency room intake.
+During an emergency call, dispatchers often have only a few seconds and limited information to assess a patient's condition.
 
-Expecting continuous float vitals prior to dispatching creates a **circular telemetry paradox**: the system demands data that can only be measured after the dispatch decision has already been executed.
+Traditional hospital triage systems depend on detailed clinical measurements that are generally unavailable during the initial emergency call.
 
-Furthermore, panicked bystanders can only provide 3 to 4 imprecise, qualitative observations. Classical Machine Learning models (such as Multi-Layer Perceptrons) fail because:
+**PRISM-SC bridges this gap by converting limited bystander observations into an intelligent triage and dispatch decision.**
 
-1. When 13+ hospital vitals are missing, standard median/mean imputation fabricates "normal" vitals for critically crashing patients, causing **severe under-triage**.
-2. Neural networks are uninterpretable black boxes that cannot provide legal or clinical auditability for why one patient was prioritized over another.
+## How It Works
 
----
+The system follows three computational stages:
 
-## 2. The Three Soft Computing Pillars
+### <span style="color:#3B82F6">01. Fuzzy Logic — Understanding Emergency Severity</span>
 
-PRISM-SC chains three complementary Soft Computing paradigms, where each pillar resolves a **distinct, mathematically orthogonal uncertainty**:
+A Mamdani Fuzzy Inference System evaluates qualitative emergency inputs using membership functions and a 27-rule knowledge base.
 
+- Triangular and trapezoidal membership functions
+- Min T-norm for rule evaluation
+- Max S-norm for aggregation
+- Centroid defuzzification
+- Demographic escalation
+
+**Output:** A continuous urgency score (`U_base`) between 0 and 100.
+
+### <span style="color:#8B5CF6">02. Rough Set Theory — Determining Triage Priority</span>
+
+Pawlak Rough Set Theory and Variable Precision Rough Sets (VPRS) analyse historical KTAS records to determine the appropriate triage category.
+
+- Indiscernibility relations
+- Rough membership calculation
+- Lower approximation with β = 0.75
+- Boundary-region resolution using fuzzy urgency
+
+**Output:** Final KTAS tier and priority weight (`W_p`).
+
+### <span style="color:#10B981">03. Genetic Algorithm — Optimising Ambulance Dispatch</span>
+
+A constrained Genetic Algorithm determines suitable ambulance-hospital assignments while considering operational constraints.
+
+- Order 1 (OX1) crossover
+- Elitism-based selection
+- Duplicate ambulance prevention
+- Hospital bed capacity constraints
+- Specialty matching
+- Golden-time considerations
+
+**Output:** An optimised ambulance dispatch manifest.
+
+## System Architecture
+
+```text
+          Emergency Call Inputs
+                   |
+                   v
+          Mamdani Fuzzy System
+                   |
+                   v
+            Urgency Score
+                   |
+                   v
+           Rough Set Analysis
+                   |
+                   v
+           Final KTAS Tier
+                   |
+                   v
+          Genetic Algorithm
+                   |
+                   v
+        Optimised Dispatch Plan
+                   |
+                   v
+          Map & Dispatch Results
 ```
-+─────────────────────────────────────────────────────────────────────────────+
-|                                911 CALL INTAKE                              |
-|           4 Observable Pre-Hospital Cues: Age, Resp, Mental, Trauma         |
-+──────────────────────────────────────┬──────────────────────────────────────+
-                                       │
-                                       ▼
-+─────────────────────────────────────────────────────────────────────────────+
-| PHASE 1: MAMDANI FUZZY INFERENCE SYSTEM (Handling Linguistic Vagueness)     |
-| • Fuzzification: Piecewise linear triangular & trapezoidal curves           |
-| • 27-Rule Mamdani Matrix with Min T-Norm firing strength                    |
-| • Demographic Escalation: Shift for Pediatric / Elderly vulnerabilities     |
-| • Max S-Norm Aggregation & Centroid of Area (COA) Defuzzification          |
-| ➔ OUTPUT: Continuous Base Urgency Score U_base ∈ [0, 100]                   |
-+──────────────────────────────────────┬──────────────────────────────────────+
-                                       │
-                                       ▼
-+─────────────────────────────────────────────────────────────────────────────+
-| PHASE 2: PAWLAK & VPRS ROUGH SET ENGINE (Handling Incomplete Information)   |
-| • Indiscernibility Relation IND(C_obs) partitions 1,267 KTAS ER records    |
-| • Computes Rough Membership μ_Rough(x, D_k) for KTAS tiers 1 to 5          |
-| • Lower Approximation (β = 0.75): Deterministic triage classification       |
-| • Boundary Region: Hidden vitals caused historical split                   |
-|   ➔ Fuzzy Tie-Breaker: U_base ≥ 70.0 escalates to worst plausible class     |
-| ➔ OUTPUT: KTAS_final ∈ {1,2,3,4,5} & Priority Weight W_p ∈ [0, 100]         |
-+──────────────────────────────────────┬──────────────────────────────────────+
-                                       │
-                                       ▼
-+─────────────────────────────────────────────────────────────────────────────+
-| PHASE 3: CONSTRAINED ELITIST GENETIC ALGORITHM (Spatial Optimization)       |
-| • Chromosome: Permutation A (Ambulance IDs) + Array B (Hospital IDs)       |
-| • Zero Ambulance Double-Booking guaranteed via OX1 Crossover                |
-| • Hard Penalty Fitness: Bed Overflows (5000), Specialty Mismatches (1500)   |
-| • Monotonic Convergence via 5% Elitism across 60 generations                |
-| ➔ OUTPUT: Optimal City-Wide Dispatch Manifest (Ambulance ➔ Patient ➔ Hosp)  |
-+─────────────────────────────────────────────────────────────────────────────+
+
+## Mathematical Foundation
+
+The project combines three Soft Computing techniques.
+
+**Fuzzy Rule Aggregation**
+
+```text
+mu_agg(x) = max(min(mu_A(x), mu_B(x)))
 ```
 
----
+**Centroid Defuzzification**
 
-## 3. Mathematical Specifications
+```text
+U_base = integral(x * mu(x)) / integral(mu(x))
+```
 
-### Phase 1 — Mamdani Fuzzy Inference
+**Rough Membership**
 
-**Triangular Membership Function**
-
-$$
-\mathrm{trimf}(x;a,b,c)=
-\max(0,\min(
-\frac{x-a}{b-a},
-\frac{c-x}{c-b}
-))
-$$
-
-**Trapezoidal Membership Function**
-
-$$
-\mathrm{trapmf}(x;a,b,c,d)=
-\max(0,\min(
-\frac{x-a}{b-a},
-1,
-\frac{d-x}{d-c}
-))
-$$
-
-**Rule Firing Strength (Min T-Norm)**
-
-$$
-\alpha_r=\min(
-\mu_{\mathrm{resp},i},
-\mu_{\mathrm{mental},j},
-\mu_{\mathrm{trauma},k}
-)
-$$
-
-**Aggregation (Max S-Norm)**
-
-$$
-\mu_{\mathrm{agg}}(u)=
-\max_{r=1,\ldots,27}
-\min(\alpha_r,\mu_{\mathrm{cons},r}(u))
-$$
-
-**Centroid Defuzzification (COA)**
-
-$$
-U_{\mathrm{base}}=
-\frac{
-\sum_{m=0}^{200}u_m\mu_{\mathrm{agg}}(u_m)
-}{
-\sum_{m=0}^{200}\mu_{\mathrm{agg}}(u_m)
-}
-$$
-
-**Output:** Base urgency score `U_base` in `[0, 100]`.
-
----
-
-### Phase 2 — Pawlak & Variable-Precision Rough Sets
-
-**Indiscernibility Relation**
-
-$$
-\mathrm{IND}(C_{\mathrm{obs}})=
-\{(x,y)\in U\times U:
-\forall c\in C_{\mathrm{obs}},\ c(x)=c(y)\}
-$$
-
-**Rough Membership Degree**
-
-$$
-\mu_{\mathrm{Rough}}(x,D_k)=
-\frac{
-|[x]_{C_{\mathrm{obs}}}\cap D_k|
-}{
-|[x]_{C_{\mathrm{obs}}}|
-}
-$$
-
-**Lower Approximation (β = 0.75)**
-
-$$
-\underline{R}_{\beta}(D_k)=
-\bigcup
-\{[x]_{C_{\mathrm{obs}}}:
-\mu_{\mathrm{Rough}}(x,D_k)\geq0.75\}
-$$
-
-**Boundary Region Resolution**
-
-If:
-
-$$
-\max_k\mu_{\mathrm{Rough}}(x,D_k)<0.75
-$$
-
-Then:
-
-$$
-KTAS_{\mathrm{final}}=
-\begin{cases}
-\min(K_{\mathrm{plausible}}), & U_{\mathrm{base}}\geq70\\
-\arg\max_k\mu_{\mathrm{Rough}}(x,D_k), & U_{\mathrm{base}}<70
-\end{cases}
-$$
+```text
+mu_X(x) = |[x] intersection X| / |[x]|
+```
 
 **Composite Priority Weight**
 
-$$
-W_p=
-0.60U_{\mathrm{base}}+
-0.40(100-20(KTAS_{\mathrm{final}}-1))
-$$
+```text
+W_p = f(U_base, KTAS_tier)
+```
 
-**Output:** Final KTAS tier (1–5) and priority weight `W_p` in `[0, 100]`.
+**Genetic Algorithm Objective**
 
----
+```text
+Fitness = 1 / (1 + Total_Cost)
+```
 
-### Phase 3 — Constrained Elitist Genetic Algorithm
+The total cost considers travel time, hospital capacity, specialty mismatch, and golden-time violations.
 
-**Total Chromosome Cost**
+## Key Features
 
-$$
-J(C)=
-\sum_{p=1}^{N}
-\frac{W_p}{100}
-(1.5T_{\mathrm{pickup}}(p)+T_{\mathrm{hospital}}(p))
-+P_{\mathrm{bed}}(C)
-+P_{\mathrm{spec}}(C)
-+P_{\mathrm{golden}}(C)
-$$
+- Emergency severity assessment from limited observations.
+- Fuzzy-based urgency calculation.
+- Rough-set-based triage classification.
+- Constraint-aware ambulance and hospital allocation.
+- Interactive geographical map using Leaflet and OpenStreetMap.
+- Visualisation of ambulance assignments and hospital capacity.
+- Step-by-step execution of the triage and dispatch pipeline.
 
-**Hospital Bed Penalty**
+## Technology Stack
 
-$$
-P_{\mathrm{bed}}(C)=
-\sum_{h=1}^{H}
-5000\max(0,\mathrm{Load}(h)-\mathrm{Beds}_{\mathrm{avail}}(h))
-$$
+| Component | Technologies |
+|---|---|
+| Frontend | React, Vite, Tailwind CSS |
+| Backend | Python, FastAPI |
+| Mapping | Leaflet, OpenStreetMap |
+| Soft Computing | Fuzzy Logic, Rough Sets, Genetic Algorithms |
+| Deployment | Vercel, Render |
 
-**Specialty Mismatch Penalty**
+## Run Locally
 
-$$
-P_{\mathrm{spec}}(C)=
-1500\times
-(\mathrm{number\ of\ specialty\ mismatches})
-$$
-
-The penalty is doubled for KTAS 1–2 patients.
-
-**Golden-Time Penalty**
-
-$$
-P_{\mathrm{golden}}(C)=
-800(T_{\mathrm{total}}-45)
-$$
-
-Applied to critical patients exceeding the 45-minute threshold.
-
-**Normalized Fitness**
-
-$$
-\mathrm{Fitness}(C)=\frac{10000}{100+J(C)}
-$$
-
-**Output:** Optimized ambulance–patient–hospital assignments.
-
----
-
-## 4. Running Through Terminal
-
-Open two terminal windows:
-
-### Terminal 1 — Backend (FastAPI & Soft Computing Engines)
+**Backend**
 
 ```bash
 cd prism-sc/backend
+pip install -r requirements.txt
 python -m uvicorn main:app --reload --port 8000
 ```
 
-Backend API will be running on `http://localhost:8000`.
+Backend API documentation:
 
-### Terminal 2 — Frontend (React Vite Workbench)
+`http://localhost:8000/docs`
+
+**Frontend**
 
 ```bash
 cd prism-sc/frontend
+npm install
 npm run dev
 ```
 
-Open your browser at `http://localhost:5173`.
+Configure the frontend API URL using the `VITE_API_URL` environment variable.
 
-> **Note:** The backend is a pure REST API service with zero frontend rendering. Opening `http://localhost:8000/` returns the API checkpoint JSON and `http://localhost:8000/docs` opens the interactive Swagger documentation. The interactive UI runs independently via Vite on `http://localhost:5173`.
+## Why These Algorithms?
 
----
+| Technique | Purpose |
+|---|---|
+| Fuzzy Logic | Handles uncertainty in qualitative emergency observations. |
+| Rough Sets | Classifies patients using historical decision patterns. |
+| Genetic Algorithm | Optimises ambulance-hospital assignments under constraints. |
 
-## 5. Cloud Deployment Guide (Render + Vercel)
-
-### Step 1: Deploy Backend on Render
-
-1. Push this repository to GitHub.
-2. Go to [Render Dashboard](https://dashboard.render.com/) and click **New +** → **Web Service**.
-3. Select your GitHub repository.
-4. Fill in the service configuration:
-   - **Name:** `prism-sc-backend`
-   - **Root Directory:** `backend`
-   - **Environment:** `Python 3`
-   - **Build Command:** `pip install -r requirements.txt`
-   - **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT`
-5. Click **Create Web Service**. Once deployed, copy your Render service URL (e.g. `https://prism-sc-backend.onrender.com`).
-
-### Step 2: Deploy Frontend on Vercel
-
-1. Go to [Vercel Dashboard](https://vercel.com/) and click **Add New...** → **Project**.
-2. Import your GitHub repository.
-3. Configure the project settings:
-   - **Root Directory:** Edit and set to `frontend` (or leave default if using root `vercel.json`).
-   - **Framework Preset:** `Vite`
-4. Expand **Environment Variables** and add:
-   - **Key:** `VITE_API_URL`
-   - **Value:** `https://prism-sc-backend.onrender.com` (your Render URL from Step 1)
-5. Click **Deploy**. Vercel will build and give you your live production URL (e.g. `https://prism-sc.vercel.app`)!
+Using these techniques together allows PRISM-SC to handle uncertainty, classification, and resource allocation within a single pipeline.
 
 ---
 
-## 6. Viva Voce Defense Matrix (Quick Reference)
+<p align="center">
+  <strong>PRISM-SC</strong><br>
+  <em>Turning uncertainty into intelligent emergency response decisions.</em>
+</p>
 
-| Question | Examiner's Focus | Your Mathematical & Engineering Defense |
-|---|---|---|
-| **Q1** | Why both Fuzzy Logic AND Rough Sets? Aren't both for uncertainty? | Fuzzy Logic and Rough Sets handle **mathematically orthogonal** uncertainties. Fuzzy Logic models **linguistic vagueness** in continuous human observations. Rough Sets model **indiscernibility and coarseness** caused by missing attributes (16+ unobserved clinical vitals). Neither can substitute the other. |
-| **Q2** | Why not train an MLP Neural Network? | An MLP trained with median imputation on 13 missing features fabricates "normal" vitals for critical patients, causing dangerous **under-triage** (proven live in Tab 3). Furthermore, Rough Sets output 100% human-auditable IF-THEN rules, whereas an MLP is an opaque black box. |
-| **Q3** | Why Mamdani instead of Takagi-Sugeno? | Takagi-Sugeno uses linear equations in the consequent, designed for closed-loop PID control. In medical dispatch, clinical tiers are linguistic (Non-Urgent to Critical Resus). Mamdani maintains interpretability in both antecedents and consequents. |
-| **Q4** | Why Centroid of Area (COA) Defuzzification? | Mean-of-Maximum (MoM) only checks the single highest peak, causing sudden discontinuous jumps when symptom sliders change slightly. Centroid of Area integrates over the entire polygon for smooth monotonic urgency transitions. |
-| **Q5** | Why VPRS ($\beta = 0.75$) instead of strict Pawlak? | In strict Pawlak Rough Sets, a single noisy recording out of 50 patients drops the entire granule into the Boundary Region. Ziarko's VPRS with $\beta = 0.75$ absorbs clinical recording noise while retaining statistical rigor. |
-| **Q6** | How does the GA prevent duplicate ambulance assignments? | Structural chromosome constraint: array $A$ is encoded as a duplicate-free permutation subset of available ambulance IDs. Order-Preserving Crossover (OX1) and Swap Mutation preserve uniqueness, making double-booking mathematically impossible. |
-
----
-
-## 7. Project Invariants Verified
-
-- [x] **Zero Telemetry Paradox:** Intake UI only takes 4 bystander cues; post-arrival vitals remain unobserved.
-- [x] **Explicit Two-Stage Workflow:** Staging a call never alters hospital bed bars or ambulance routes until the pipeline is executed.
-- [x] **Step-by-Step Viva Execution:** 3 dedicated step buttons for Phase 1 → Phase 2 → Phase 3 demonstration.
-- [x] **Real Interactive Map + Offline Fallback:** Real NCT Delhi coordinates using OpenStreetMap (zero API key) and emergency arterial corridors, with seamless offline SVG fallback.
-- [x] **Strict Progressive Disclosure:** High-contrast light academic theme, mathematical modals on demand, no formula walls.
+<p align="center">
+  <sub>Academic decision-support prototype. Not a replacement for professional medical assessment or emergency services.</sub>
+</p>
